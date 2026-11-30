@@ -18,20 +18,25 @@ internal static class Program
         {
             Kaustad.Loo();
             using (var db = new ToodedContext()) { db.Database.Migrate(); KasutajaTeenus.Algandmed(db); }
-            using var sulgeTeated = new System.Windows.Forms.Timer { Interval = 100 };
-            sulgeTeated.Tick += (_, _) => EnumWindows((aken, _) =>
+            // Eraldi lõim sulgeb oodatud teated ka natiivse MessageBox-i sisemises tsüklis.
+            using var sulgeTeated = new System.Threading.Timer(_ => EnumWindows((aken, _) =>
             {
                 GetWindowThreadProcessId(aken, out uint protsess);
                 var klass = new StringBuilder(256);
                 GetClassName(aken, klass, klass.Capacity);
                 if (protsess == Environment.ProcessId && klass.ToString() == "#32770" && IsWindowVisible(aken))
                 {
-                    dialoogid++;
-                    SendMessage(aken, 0x111, 1, 0); // OK ainult selle testiprotsessi teatele.
+                    Interlocked.Increment(ref dialoogid);
+                    PostMessage(aken, 0x111, 1, 0); // OK ainult selle testiprotsessi teatele.
                 }
                 return true;
-            }, 0);
-            sulgeTeated.Start();
+            }, 0), null, 100, 250);
+            using var tahtaeg = new System.Threading.Timer(_ =>
+            {
+                Console.Error.WriteLine("Windowsi vormitest ei lõpetanud 60 sekundiga.");
+                Environment.Exit(2);
+            }, null, 60000, Timeout.Infinite);
+            Console.WriteLine("START: login");
             using (var login = new LoginForm())
             {
                 login.Show();
@@ -47,6 +52,7 @@ internal static class Program
                 Kontroll(Leia<Button>(menu, "haldus").Enabled, "Admini tootehaldus on lubatud");
             using (var haldur = new Form2())
             {
+                Console.WriteLine("START: haldur");
                 haldur.Show();
                 Application.DoEvents();
                 var tabel = Leia<DataGridView>(haldur, "tooted");
@@ -162,5 +168,5 @@ internal static class Program
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint aken, out uint protsess);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(nint aken, StringBuilder nimi, int pikkus);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(nint aken);
-    [DllImport("user32.dll")] private static extern nint SendMessage(nint aken, uint sonum, nint wParam, nint lParam);
+    [DllImport("user32.dll")] private static extern bool PostMessage(nint aken, uint sonum, nint wParam, nint lParam);
 }

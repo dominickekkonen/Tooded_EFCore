@@ -18,15 +18,8 @@ jobs:
         run: dotnet build Tooded_EFCore.sln -c Release --nologo -warnaserror
       - name: Core integration tests
         env:
-          TOODED_TEST_ARTIFACTS: artifacts/examples
+          TOODED_TEST_ARTIFACTS: ${{ github.workspace }}/artifacts/examples
         run: dotnet test Tooded_EFCore.Tests -c Release --no-build --logger "trx;LogFileName=core.trx" --results-directory artifacts/tests
-      - name: Windows form smoke tests
-        timeout-minutes: 3
-        env:
-          TOODED_TEST_ARTIFACTS: artifacts/examples
-        run: |
-          dotnet run --project Tooded_EFCore.WindowsTests -c Release --no-build 2>&1 | Tee-Object artifacts/windows-smoke.log
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Publish with Windows runtime included
         run: dotnet publish Tooded_EFCore -c Release -p:PublishProfile=FolderProfile
       - name: Install Microsoft Visual Studio Installer Projects
@@ -81,6 +74,13 @@ jobs:
             if (Test-Path $exe) { throw 'Executable remains after uninstall.' }
             if (!(Test-Path "$env:TOODED_ANDMED_KAUST\tooded.db")) { throw 'Uninstall removed user data.' }
           }
+      - name: Windows form smoke tests
+        timeout-minutes: 3
+        env:
+          TOODED_TEST_ARTIFACTS: ${{ github.workspace }}/artifacts/examples
+        run: |
+          dotnet run --project Tooded_EFCore.WindowsTests -c Release --no-build 2>&1 | Tee-Object artifacts/windows-smoke.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Upload installer, portable app and verification logs
         if: always()
         uses: actions/upload-artifact@v4

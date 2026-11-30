@@ -1,6 +1,13 @@
 # Verification
 
-Verified so far on 30 November 2026: Release solution build with warnings treated as errors, 18 integration tests on Linux and Windows, and 16 real Windows form checks. The successful form job and its logs/screenshots are in [run 46408835290](https://github.com/dominickekkonen/Tooded_EFCore/actions/runs/46408835290); that run's packaging job still failed while configuring the VS setup tooling, so it is not MSI verification evidence. See the latest complete run for packaging results.
+Verified on 30 November 2026: Release solution build with warnings treated as errors, 18 integration tests on Linux and Windows, and 16 real Windows form checks. The complete [Windows run 46410374221](https://github.com/dominickekkonen/Tooded_EFCore/actions/runs/46410374221) passed for application/setup code commit `9064cdb116b351283587b532e0d948230c6dc6a4`. Later documentation-only updates do not change that tested code.
+
+That run built the assignment's Visual Studio `.vdproj` MSI, installed it, launched the installed app, checked first-run database creation, launched login through both Desktop and Start menu shortcuts, checked process exit on closing login, then uninstalled and verified that the executable was removed and user data retained. No duplicate-target installer warnings remain. These are checks on a Windows runner with Visual Studio available, so the separate clean-PC acceptance check below remains necessary.
+
+- [MSI, portable app, test results, sample PDF/email and packaging logs](https://github.com/dominickekkonen/Tooded_EFCore/actions/runs/46410374221/artifacts/15375400037)
+- [Windows form log and screenshots](https://github.com/dominickekkonen/Tooded_EFCore/actions/runs/46410374221/artifacts/15373299708)
+
+Independent PDF inspection on Linux also extracted the Estonian characters correctly, found nine pages in the long-invoice example, and verified the displayed total of 295,20 € for 120 × 2 × 1,23 €. Email tests verified the locally constructed MIME attachment against the PDF bytes; they did not deliver a real email.
 
 ## Automated coverage
 

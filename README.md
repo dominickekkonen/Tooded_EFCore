@@ -51,6 +51,8 @@ The installer adds Desktop and Start menu shortcuts with an icon and supports re
 
 The separate **Tooded-App-Windows-UI** artifact contains the form-check log and screenshots. The x64 artifact also includes a sample multi-page PDF and locally constructed email file; these contain test data and were not sent to a mailbox.
 
+The [verified Windows build](https://github.com/dominickekkonen/Tooded_EFCore/actions/runs/46410374221) passed all automated checks. [Download its x64 artifact](https://github.com/dominickekkonen/Tooded_EFCore/actions/runs/46410374221/artifacts/15375400037), extract it, and open `installer\Release\ToodedInstaller.msi` to install. The portable app is under `artifacts\publish`. GitHub may ask you to sign in to download artifacts.
+
 ## Project layout and verification
 
 - `Tooded_EFCore`: code-built Windows forms, main menu, login and image handling.

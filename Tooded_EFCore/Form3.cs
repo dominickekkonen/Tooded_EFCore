@@ -67,8 +67,10 @@ public class Form3 : Form
         var paneel = new Panel { Width = 220, Height = 335, BorderStyle = BorderStyle.FixedSingle, Margin = new Padding(10), Name = "toode_" + toode.Id };
         var pilt = new PictureBox { Left = 10, Top = 10, Width = 195, Height = 145, SizeMode = PictureBoxSizeMode.Zoom, Image = PildiAbi.Lae(toode.Pilt) };
         pilt.Click += (_, _) => MessageBox.Show(this, $"{toode.Toodenimetus}\nHind: {toode.Hind:F2} €\nLaos: {toode.Kogus} tk\nTootekood: {toode.Tootekood ?? "puudub"}", "Toote andmed");
-        var silt = new Label { Left = 10, Top = 165, Width = 195, Height = 90, AutoEllipsis = true,
-            Text = $"{toode.Toodenimetus}\n{toode.Hind:F2} €\nLaos: {toode.Kogus} tk" };
+        var silt = new Label { Left = 10, Top = 165, Width = 195, Height = 44, AutoEllipsis = true,
+            Text = toode.Toodenimetus };
+        var hind = new Label { Left = 10, Top = 214, Width = 195, Height = 25, Text = $"Hind: {toode.Hind:F2} €" };
+        var laoseis = new Label { Left = 10, Top = 241, Width = 195, Height = 25, Text = $"Laos: {toode.Kogus} tk" };
         var kogus = new NumericUpDown { Left = 10, Top = 275, Width = 60, Minimum = 1, Maximum = Math.Max(1, toode.Kogus), Value = 1, Enabled = toode.Kogus > 0 };
         var nupp = VaateAbi.Nupp("Lisa korvi", (_, _) => VaateAbi.Proovi(() =>
         {
@@ -81,7 +83,7 @@ public class Form3 : Form
         }), "lisaKorvi");
         nupp.Location = new Point(80, 270);
         nupp.Enabled = toode.Kogus > 0;
-        paneel.Controls.AddRange(new Control[] { pilt, silt, kogus, nupp });
+        paneel.Controls.AddRange(new Control[] { pilt, silt, hind, laoseis, kogus, nupp });
         return paneel;
     }
 

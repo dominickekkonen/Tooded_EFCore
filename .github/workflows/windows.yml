@@ -46,8 +46,11 @@ jobs:
           if ($result.ExitCode -notin 0, 1001) { throw "VSIX install failed: $($result.ExitCode)" }
           $disable = Get-ChildItem "$vs\Common7\IDE" -Recurse -Filter DisableOutOfProcBuild.exe | Select-Object -First 1
           if (!$disable) { throw 'Installer extension was not found.' }
-          & $disable.FullName
-          if ($LASTEXITCODE -ne 0) { throw 'Cannot configure installer builder.' }
+          Push-Location $vs
+          try {
+            & $disable.FullName
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot configure installer builder.' }
+          } finally { Pop-Location }
       - name: Build assignment Setup Project
         shell: pwsh
         run: |

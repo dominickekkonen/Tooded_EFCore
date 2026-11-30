@@ -179,8 +179,6 @@ internal static class Program
     private delegate bool AknaTegevus(nint aken, nint parameeter);
     [DllImport("user32.dll")] private static extern bool EnumWindows(AknaTegevus tegevus, nint parameeter);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint aken, out uint protsess);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(nint aken, StringBuilder nimi, int pikkus);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(nint aken, StringBuilder tekst, int pikkus);
-    [DllImport("user32.dll")] private static extern bool IsWindowVisible(nint aken);
     [DllImport("user32.dll")] private static extern bool PostMessage(nint aken, uint sonum, nint wParam, nint lParam);
 }

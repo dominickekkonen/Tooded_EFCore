@@ -49,6 +49,8 @@ The category-add button and name/code search are also available. Required assign
 
 The installer adds Desktop and Start menu shortcuts with an icon and supports removal through Windows Settings → Apps. Application data remains in the user’s AppData folder when uninstalling. The [Windows workflow](.github/workflows/windows.yml) builds, tests, publishes and packages it; its downloadable artifact includes the MSI, portable publish folder and verification logs. On GitHub: Actions → Windows build, tests and installer → select a successful run → Artifacts → Tooded-App-Windows-x64.
 
+The separate **Tooded-App-Windows-UI** artifact contains the form-check log and screenshots. The x64 artifact also includes a sample multi-page PDF and locally constructed email file; these contain test data and were not sent to a mailbox.
+
 ## Project layout and verification
 
 - `Tooded_EFCore`: code-built Windows forms, main menu, login and image handling.

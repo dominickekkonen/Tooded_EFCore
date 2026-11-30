@@ -1,5 +1,7 @@
 # Verification
 
+Verified so far on 30 November 2026: Release solution build with warnings treated as errors, 18 integration tests on Linux and Windows, and 16 real Windows form checks. The successful form job and its logs/screenshots are in [run 46408835290](https://github.com/dominickekkonen/Tooded_EFCore/actions/runs/46408835290); that run's packaging job still failed while configuring the VS setup tooling, so it is not MSI verification evidence. See the latest complete run for packaging results.
+
 ## Automated coverage
 
 The core tests use isolated temporary SQLite database files and real migrations, not an in-memory mock. They cover:

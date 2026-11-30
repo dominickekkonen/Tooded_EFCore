@@ -82,13 +82,6 @@ jobs:
             if (Test-Path $exe) { throw 'Executable remains after uninstall.' }
             if (!(Test-Path "$env:TOODED_ANDMED_KAUST\tooded.db")) { throw 'Uninstall removed user data.' }
           }
-      - name: Windows form smoke tests
-        timeout-minutes: 3
-        env:
-          TOODED_TEST_ARTIFACTS: ${{ github.workspace }}/artifacts/examples
-        run: |
-          dotnet run --project Tooded_EFCore.WindowsTests -c Release --no-build 2>&1 | Tee-Object artifacts/windows-smoke.log
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Upload installer, portable app and verification logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -101,4 +94,27 @@ jobs:
             artifacts/*.log
             artifacts/tests/*.trx
             artifacts/examples/
+          if-no-files-found: error
+  forms:
+    runs-on: windows-2022
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Windows form smoke tests
+        timeout-minutes: 3
+        env:
+          TOODED_TEST_ARTIFACTS: ${{ github.workspace }}/artifacts/examples
+        run: |
+          New-Item -ItemType Directory -Force artifacts | Out-Null
+          dotnet run --project Tooded_EFCore.WindowsTests -c Release 2>&1 | Tee-Object artifacts/windows-smoke.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Upload form evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tooded-App-Windows-UI
+          path: artifacts/
           if-no-files-found: error

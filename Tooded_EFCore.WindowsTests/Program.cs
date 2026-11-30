@@ -34,6 +34,17 @@ internal static class Program
             using var tahtaeg = new System.Threading.Timer(_ =>
             {
                 Console.Error.WriteLine("Windowsi vormitest ei lõpetanud 60 sekundiga.");
+                EnumWindows((aken, _) =>
+                {
+                    GetWindowThreadProcessId(aken, out uint protsess);
+                    if (protsess == Environment.ProcessId)
+                    {
+                        var tekst = new StringBuilder(1024);
+                        GetWindowText(aken, tekst, tekst.Capacity);
+                        Console.Error.WriteLine("OPEN WINDOW: " + tekst);
+                    }
+                    return true;
+                }, 0);
                 Environment.Exit(2);
             }, null, 60000, Timeout.Infinite);
             Console.WriteLine("START: login");
@@ -56,6 +67,7 @@ internal static class Program
                 haldur.Show();
                 Application.DoEvents();
                 var tabel = Leia<DataGridView>(haldur, "tooted");
+                Console.WriteLine("START: kustuta ilma valikuta");
                 Leia<Button>(haldur, "kustuta").PerformClick();
                 Kontroll(dialoogid == 1, "Kustutamine ilma valikuta annab teate");
                 Leia<TextBox>(haldur, "nimi").Text = "Pildita õun";
@@ -167,6 +179,7 @@ internal static class Program
     [DllImport("user32.dll")] private static extern bool EnumWindows(AknaTegevus tegevus, nint parameeter);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint aken, out uint protsess);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(nint aken, StringBuilder nimi, int pikkus);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(nint aken, StringBuilder tekst, int pikkus);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(nint aken);
     [DllImport("user32.dll")] private static extern bool PostMessage(nint aken, uint sonum, nint wParam, nint lParam);
 }

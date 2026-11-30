@@ -36,6 +36,7 @@ internal static class Program
             {
                 login.Show();
                 Application.DoEvents();
+                Pilt(login, "login");
                 Leia<TextBox>(login, "email").Text = "ADMIN@ADMIN.EE";
                 Leia<TextBox>(login, "parool").Text = "admin123";
                 Leia<Button>(login, "sisene").PerformClick();
@@ -84,6 +85,7 @@ internal static class Program
                 var rida = tabel.Rows.Cast<DataGridViewRow>().Single(r => (string)r.Cells["Toodenimetus"].Value == "Pildita õun");
                 rida.Selected = true;
                 Application.DoEvents();
+                Pilt(haldur, "haldur");
                 using var voog = File.Open(pilt, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
                 Kontroll(true, "Halduri eelvaade ei lukusta pildifaili");
                 haldur.Close();
@@ -100,6 +102,7 @@ internal static class Program
                 Kontroll(nupud.Count == 2 && nupud.Count(b => b.Enabled) == 1, "Null-laoseisuga toote ostunupp on keelatud");
                 nupud.Single(b => b.Enabled).PerformClick();
                 Kontroll(Ostukorv.Read.Count == 1, "Poe nupp lisab toote ühisesse ostukorvi");
+                Pilt(pood, "pood");
                 using (var voog = File.Open(pilt, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) Kontroll(true, "Poe pilt ei lukusta faili");
                 pood.Close();
             }
@@ -108,6 +111,7 @@ internal static class Program
                 arve.Show();
                 Application.DoEvents();
                 Kontroll(Leia<DataGridView>(arve, "ostukorv").Rows.Count == 1, "Ostukorv säilib poe sulgemise ja arve avamise vahel");
+                Pilt(arve, "arve");
                 arve.Close();
             }
             using (var db = new ToodedContext()) AktiivneKasutaja.Alusta(db.Kasutajad.Single(k => k.Roll == "kasutaja"));
@@ -138,6 +142,15 @@ internal static class Program
         }
     }
     private static T Leia<T>(Control vanem, string nimi) where T : Control => Lapsed(vanem).OfType<T>().Single(c => c.Name == nimi);
+    private static void Pilt(Form vorm, string nimi)
+    {
+        string? kaust = Environment.GetEnvironmentVariable("TOODED_TEST_ARTIFACTS");
+        if (kaust == null) return;
+        Directory.CreateDirectory(kaust);
+        using var pilt = new Bitmap(vorm.Width, vorm.Height);
+        vorm.DrawToBitmap(pilt, new Rectangle(Point.Empty, vorm.Size));
+        pilt.Save(Path.Combine(kaust, nimi + ".png"));
+    }
     private static void Kontroll(bool sobib, string kirjeldus)
     {
         if (!sobib) throw new InvalidOperationException(kirjeldus);

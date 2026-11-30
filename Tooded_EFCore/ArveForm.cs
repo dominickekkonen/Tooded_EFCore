@@ -30,7 +30,7 @@ public class ArveForm : Form
         korv.Controls.Add(korviTabel);
         korv.Controls.Add(korviNupud);
         var ajalugu = new TabPage("Minu arved");
-        var jaotus = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterDistance = 190, Height = 450 };
+        var jaotus = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, Height = 450, SplitterDistance = 190 };
         jaotus.Panel1.Controls.Add(ajalooTabel);
         jaotus.Panel2.Controls.Add(arveRead);
         ajalugu.Controls.Add(jaotus);

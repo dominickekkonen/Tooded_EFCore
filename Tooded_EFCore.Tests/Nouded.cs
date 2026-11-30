@@ -274,7 +274,7 @@ public class Nouded : IDisposable
     {
         var tellimus = new Tellimus { Id = 123, OstjaNimi = "Õie Äär", OstjaEmail = "oie@pood.ee", Aeg = new DateTime(2026, 11, 30, 12, 0, 0) };
         for (int i = 0; i < 120; i++)
-            tellimus.Read.Add(new TellimuseRida { Id = i, ToodeNimi = "Õun, šokolaad ja köögiviljad " + new string('ö', 100), Hind = 1.23m, Kogus = 2 });
+            tellimus.Read.Add(new TellimuseRida { Id = i, ToodeNimi = "Õun, šokolaad, želee, köögiviljad ja Ülle " + new string('ö', 100), Hind = 1.23m, Kogus = 2 });
         tellimus.Summa = tellimus.Read.Sum(r => r.Summa);
         string fail = ArvePdf.Loo(tellimus);
         using (var pdf = PdfReader.Open(fail, PdfDocumentOpenMode.Import)) Assert.True(pdf.PageCount > 2);
@@ -289,6 +289,13 @@ public class Nouded : IDisposable
         manus.Content!.DecodeTo(sisu);
         Assert.Equal(File.ReadAllBytes(fail), sisu.ToArray());
         Assert.Equal("application/pdf", manus.ContentType.MimeType);
+        string? naidised = Environment.GetEnvironmentVariable("TOODED_TEST_ARTIFACTS");
+        if (naidised != null)
+        {
+            Directory.CreateDirectory(naidised);
+            File.Copy(fail, Path.Combine(naidised, "demo-invoice.pdf"), true);
+            File.WriteAllBytes(Path.Combine(naidised, "demo-email.eml"), eml.ToArray());
+        }
         File.Move(fail, fail + ".moved");
         Assert.Throws<InvalidOperationException>(() => TsekiPost.LooKiri(seaded, "vale", fail + ".moved"));
     }

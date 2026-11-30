@@ -17,9 +17,13 @@ jobs:
       - name: Compile solution
         run: dotnet build Tooded_EFCore.sln -c Release --nologo -warnaserror
       - name: Core integration tests
+        env:
+          TOODED_TEST_ARTIFACTS: artifacts/examples
         run: dotnet test Tooded_EFCore.Tests -c Release --no-build --logger "trx;LogFileName=core.trx" --results-directory artifacts/tests
       - name: Windows form smoke tests
         timeout-minutes: 3
+        env:
+          TOODED_TEST_ARTIFACTS: artifacts/examples
         run: |
           dotnet run --project Tooded_EFCore.WindowsTests -c Release --no-build 2>&1 | Tee-Object artifacts/windows-smoke.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -88,4 +92,5 @@ jobs:
             artifacts/publish/
             artifacts/*.log
             artifacts/tests/*.trx
+            artifacts/examples/
           if-no-files-found: error

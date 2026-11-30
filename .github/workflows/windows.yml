@@ -27,16 +27,21 @@ jobs:
         shell: pwsh
         run: |
           dotnet build-server shutdown
-          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -version '[17.0,18.0)' -property installationPath
+          $instance = & $vswhere -latest -products * -version '[17.0,18.0)' -property instanceId
+          Write-Host "Visual Studio 2022: $vs ($instance)"
           "VS_PATH=$vs" | Out-File -FilePath $env:GITHUB_ENV -Append
           $file = Join-Path $env:RUNNER_TEMP 'InstallerProjects.vsix'
-          Invoke-WebRequest 'https://marketplace.visualstudio.com/_apis/public/gallery/publishers/VisualStudioClient/vsextensions/MicrosoftVisualStudio2022InstallerProjects/3.0.0/vspackage' -OutFile $file
+          Invoke-WebRequest 'https://marketplace.visualstudio.com/_apis/public/gallery/publishers/VisualStudioClient/vsextensions/MicrosoftVisualStudio2022InstallerProjects/2.0.1/vspackage' -OutFile $file
           $vsixLog = Join-Path $env:GITHUB_WORKSPACE 'artifacts/VSIXInstaller.log'
-          $result = Start-Process "$vs\Common7\IDE\VSIXInstaller.exe" -ArgumentList '/quiet', '/admin', "/logFile:$vsixLog", $file -PassThru
-          if (!$result.WaitForExit(180000)) {
-            Get-Content $vsixLog -Tail 100 -ErrorAction Continue
+          $result = Start-Process "$vs\Common7\IDE\VSIXInstaller.exe" -ArgumentList $file, '/q', '/a', "/instanceIds:$instance", "/logFile:$vsixLog" -PassThru
+          if (!$result.WaitForExit(120000)) {
+            Get-Process VSIXInstaller* | Format-List Id, ProcessName, MainWindowTitle, Path
+            Get-ChildItem $env:TEMP -Filter 'VSIXInstaller*.log' | ForEach-Object { Get-Content $_.FullName -Tail 50 }
+            if (Test-Path $vsixLog) { Get-Content $vsixLog -Tail 100 }
             Stop-Process -Id $result.Id -Force
-            throw 'VSIX installation exceeded three minutes.'
+            throw 'VSIX installation exceeded two minutes.'
           }
           if ($result.ExitCode -notin 0, 1001) { throw "VSIX install failed: $($result.ExitCode)" }
           $disable = Get-ChildItem "$vs\Common7\IDE" -Recurse -Filter DisableOutOfProcBuild.exe | Select-Object -First 1

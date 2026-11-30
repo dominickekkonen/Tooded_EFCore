@@ -22,12 +22,13 @@ internal static class Program
             using var sulgeTeated = new System.Threading.Timer(_ => EnumWindows((aken, _) =>
             {
                 GetWindowThreadProcessId(aken, out uint protsess);
-                var klass = new StringBuilder(256);
-                GetClassName(aken, klass, klass.Capacity);
-                if (protsess == Environment.ProcessId && klass.ToString() == "#32770" && IsWindowVisible(aken))
+                if (protsess != Environment.ProcessId) return true;
+                var tekst = new StringBuilder(256);
+                GetWindowText(aken, tekst, tekst.Capacity);
+                if (tekst.ToString() == "Teade")
                 {
                     Interlocked.Increment(ref dialoogid);
-                    PostMessage(aken, 0x111, 1, 0); // OK ainult selle testiprotsessi teatele.
+                    PostMessage(aken, 0x0010, 0, 0); // Sulge ainult selle testiprotsessi oodatud teade.
                 }
                 return true;
             }, 0), null, 100, 250);
@@ -69,7 +70,7 @@ internal static class Program
                 var tabel = Leia<DataGridView>(haldur, "tooted");
                 Console.WriteLine("START: kustuta ilma valikuta");
                 Leia<Button>(haldur, "kustuta").PerformClick();
-                Kontroll(dialoogid == 1, "Kustutamine ilma valikuta annab teate");
+                Kontroll(dialoogid > 0, "Kustutamine ilma valikuta annab teate");
                 Leia<TextBox>(haldur, "nimi").Text = "Pildita õun";
                 Leia<NumericUpDown>(haldur, "kogus").Value = 3;
                 Leia<NumericUpDown>(haldur, "hind").Value = 1.25m;

@@ -1,95 +1,93 @@
 using Microsoft.EntityFrameworkCore;
-using System;
-using System.Drawing;
-using System.IO;
-using System.Linq;
-using System.Windows.Forms;
 
-namespace Tooded_EFCore
+namespace Tooded_EFCore;
+
+public class Form3 : Form
 {
-    public partial class Form3 : Form
+    private readonly TabControl vahelehed = new() { Name = "kategooriad", Dock = DockStyle.Fill };
+    private readonly ComboBox jarjestus = new() { Name = "jarjestus", DropDownStyle = ComboBoxStyle.DropDownList, Width = 200 };
+    private readonly TextBox otsing = new() { PlaceholderText = "Otsi nime või tootekoodi", Width = 240 };
+    private readonly Label korviSumma = new() { AutoSize = true, Margin = new Padding(12) };
+
+    public Form3()
     {
-        private readonly ToodedContext _db;
+        if (AktiivneKasutaja.Id <= 0) throw new UnauthorizedAccessException("Logi sisse.");
+        VaateAbi.Vorm(this, "Pood", 1050, 720);
+        jarjestus.Items.AddRange(new object[] { "Nimetus A–Z", "Hind kasvavalt", "Hind kahanevalt" });
+        jarjestus.SelectedIndex = 0;
+        var riba = VaateAbi.Riba(100);
+        riba.Controls.AddRange(new Control[] { otsing, jarjestus,
+            VaateAbi.Nupp("Värskenda", (_, _) => Lae()),
+            VaateAbi.Nupp("Ostukorv ja arve", (_, _) => { using var vorm = new ArveForm(); vorm.ShowDialog(this); Lae(); }), korviSumma });
+        Controls.Add(vahelehed);
+        Controls.Add(riba);
+        Shown += (_, _) => Lae();
+        jarjestus.SelectedIndexChanged += (_, _) => Lae();
+        otsing.TextChanged += (_, _) => Lae();
+    }
 
-        public Form3()
+    private void Lae()
+    {
+        VaateAbi.Proovi(() =>
         {
-            InitializeComponent();
-            _db = new ToodedContext();
-            LaeKategooriadJaPildid();
-        }
-
-        private void LaeKategooriadJaPildid()
-        {
-            tabPood.TabPages.Clear();
-
-            var kategooriad = _db.Kategooriatabel.ToList();
-
-            foreach (var kat in kategooriad)
+            int valitud = vahelehed.SelectedIndex;
+            PildiAbi.Vabasta(vahelehed);
+            foreach (TabPage vana in vahelehed.TabPages.Cast<TabPage>().ToList()) vana.Dispose();
+            vahelehed.TabPages.Clear();
+            using var db = new ToodedContext();
+            var kategooriad = db.Kategooriad.AsNoTracking().OrderBy(k => k.Kategooria_nimetus).ToList();
+            var tooted = db.Tooted.AsNoTracking().ToList();
+            foreach (var kategooria in kategooriad)
             {
-                // Loo uus tab selle kategooria jaoks
-                var page = new TabPage(kat.Kategooria_nimetus);
-                page.AutoScroll = true;
-
-                // Too kategooria tooted andmebaasist
-                var tooted = _db.Toodetabel
-                                .Where(t => t.KategooriaId == kat.Id)
-                                .ToList();
-
-                int x = 10;
-                int y = 10;
-                int count = 0;
-
-                foreach (var t in tooted)
+                var leht = new TabPage(kategooria.Kategooria_nimetus);
+                var kaardid = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true };
+                var valik = tooted.Where(t => t.KategooriaId == kategooria.Id)
+                    .Where(t => t.Toodenimetus.Contains(otsing.Text.Trim(), StringComparison.OrdinalIgnoreCase)
+                        || (t.Tootekood?.Contains(otsing.Text.Trim(), StringComparison.OrdinalIgnoreCase) ?? false));
+                valik = jarjestus.SelectedIndex switch
                 {
-                    // Loo paneel iga toote jaoks
-                    Panel p = new Panel();
-                    p.Width = 150;
-                    p.Height = 200;
-                    p.BorderStyle = BorderStyle.FixedSingle;
-
-                    // Pildikast
-                    PictureBox pb = new PictureBox();
-                    pb.Width = 140;
-                    pb.Height = 140;
-                    pb.SizeMode = PictureBoxSizeMode.Zoom;
-                    pb.Location = new Point(5, 5);
-
-                    // lae pilt failist, kui olemas
-                    var piltPath = Path.Combine("Images", t.Pilt ?? "puudub.png");
-                    if (File.Exists(piltPath))
-                        pb.Image = Image.FromFile(piltPath);
-
-                    // Nimetus
-                    Label lbl = new Label();
-                    lbl.Text = t.Toodenimetus;
-                    lbl.AutoSize = false;
-                    lbl.TextAlign = ContentAlignment.MiddleCenter;
-                    lbl.Location = new Point(5, 150);
-                    lbl.Width = 140;
-
-                    // Lisa elemendid paneelile
-                    p.Controls.Add(pb);
-                    p.Controls.Add(lbl);
-
-                    // Paiguta paneel TabPage-s
-                    p.Location = new Point(x, y);
-                    page.Controls.Add(p);
-
-                    // Järgmise positsioon
-                    x += 160;
-                    count++;
-
-                    // iga 4 pildi järel uus rida
-                    if (count % 4 == 0)
-                    {
-                        x = 10;
-                        y += 210;
-                    }
-                }
-
-                // Lisa TabPage TabControli sisse
-                tabPood.TabPages.Add(page);
+                    1 => valik.OrderBy(t => t.Hind).ThenBy(t => t.Toodenimetus),
+                    2 => valik.OrderByDescending(t => t.Hind).ThenBy(t => t.Toodenimetus),
+                    _ => valik.OrderBy(t => t.Toodenimetus)
+                };
+                foreach (var toode in valik) kaardid.Controls.Add(Kaart(toode));
+                if (kaardid.Controls.Count == 0) kaardid.Controls.Add(new Label { Text = "Tooteid ei leitud.", AutoSize = true, Margin = new Padding(20) });
+                leht.Controls.Add(kaardid);
+                vahelehed.TabPages.Add(leht);
             }
-        }
+            if (valitud >= 0 && valitud < vahelehed.TabCount) vahelehed.SelectedIndex = valitud;
+            NaitaSummat();
+        });
+    }
+
+    private void NaitaSummat() => korviSumma.Text = $"Ostukorv: {Ostukorv.Kokku:F2} €";
+
+    private Control Kaart(Toode toode)
+    {
+        var paneel = new Panel { Width = 220, Height = 335, BorderStyle = BorderStyle.FixedSingle, Margin = new Padding(10), Name = "toode_" + toode.Id };
+        var pilt = new PictureBox { Left = 10, Top = 10, Width = 195, Height = 145, SizeMode = PictureBoxSizeMode.Zoom, Image = PildiAbi.Lae(toode.Pilt) };
+        pilt.Click += (_, _) => MessageBox.Show(this, $"{toode.Toodenimetus}\nHind: {toode.Hind:F2} €\nLaos: {toode.Kogus} tk\nTootekood: {toode.Tootekood ?? "puudub"}", "Toote andmed");
+        var silt = new Label { Left = 10, Top = 165, Width = 195, Height = 90, AutoEllipsis = true,
+            Text = $"{toode.Toodenimetus}\n{toode.Hind:F2} €\nLaos: {toode.Kogus} tk" };
+        var kogus = new NumericUpDown { Left = 10, Top = 275, Width = 60, Minimum = 1, Maximum = Math.Max(1, toode.Kogus), Value = 1, Enabled = toode.Kogus > 0 };
+        var nupp = VaateAbi.Nupp("Lisa korvi", (_, _) => VaateAbi.Proovi(() =>
+        {
+            using var db = new ToodedContext();
+            var varskendatud = db.Tooted.AsNoTracking().SingleOrDefault(t => t.Id == toode.Id)
+                ?? throw new InvalidOperationException("Toode on kustutatud. Värskenda vaadet.");
+            if (varskendatud.Hind != toode.Hind) throw new InvalidOperationException("Hind on muutunud. Värskenda vaadet.");
+            Ostukorv.Lisa(varskendatud, (int)kogus.Value);
+            NaitaSummat();
+        }), "lisaKorvi");
+        nupp.Location = new Point(80, 270);
+        nupp.Enabled = toode.Kogus > 0;
+        paneel.Controls.AddRange(new Control[] { pilt, silt, kogus, nupp });
+        return paneel;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) PildiAbi.Vabasta(this);
+        base.Dispose(disposing);
     }
 }

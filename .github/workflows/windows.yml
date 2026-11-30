@@ -1,0 +1,91 @@
+name: Windows build, tests and installer
+on:
+  push:
+    branches: [master, main, codex/teacher-rework]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Compile solution
+        run: dotnet build Tooded_EFCore.sln -c Release --nologo -warnaserror
+      - name: Core integration tests
+        run: dotnet test Tooded_EFCore.Tests -c Release --no-build --logger "trx;LogFileName=core.trx" --results-directory artifacts/tests
+      - name: Windows form smoke tests
+        timeout-minutes: 3
+        run: |
+          dotnet run --project Tooded_EFCore.WindowsTests -c Release --no-build 2>&1 | Tee-Object artifacts/windows-smoke.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Publish with Windows runtime included
+        run: dotnet publish Tooded_EFCore -c Release -p:PublishProfile=FolderProfile
+      - name: Install Microsoft Visual Studio Installer Projects
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          "VS_PATH=$vs" | Out-File -FilePath $env:GITHUB_ENV -Append
+          $file = Join-Path $env:RUNNER_TEMP 'InstallerProjects.vsix'
+          Invoke-WebRequest 'https://marketplace.visualstudio.com/_apis/public/gallery/publishers/VisualStudioClient/vsextensions/MicrosoftVisualStudio2022InstallerProjects/3.0.0/vspackage' -OutFile $file
+          $result = Start-Process "$vs\Common7\IDE\VSIXInstaller.exe" -ArgumentList '/quiet', '/admin', $file -Wait -PassThru
+          if ($result.ExitCode -notin 0, 1001) { throw "VSIX install failed: $($result.ExitCode)" }
+          $disable = Get-ChildItem "$vs\Common7\IDE\Extensions" -Recurse -Filter DisableOutOfProcBuild.exe | Select-Object -First 1
+          if (!$disable) { throw 'Installer extension was not found.' }
+          & $disable.FullName
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot configure installer builder.' }
+      - name: Build assignment Setup Project
+        shell: pwsh
+        run: |
+          & "$env:VS_PATH\Common7\IDE\devenv.com" ToodedInstaller.sln /Build Release /Project ToodedInstaller /Out artifacts/installer-build.log
+          if ($LASTEXITCODE -ne 0) { Get-Content artifacts/installer-build.log; throw 'MSI build failed.' }
+          if (!(Test-Path installer/Release/ToodedInstaller.msi)) { throw 'MSI is missing.' }
+      - name: Check installed application and uninstall
+        shell: pwsh
+        run: |
+          $msi = (Resolve-Path installer/Release/ToodedInstaller.msi).Path
+          $log = Join-Path $env:RUNNER_TEMP 'tooded-install.log'
+          $install = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart /l*v `"$log`"" -Wait -PassThru
+          if ($install.ExitCode -notin 0, 3010) { Get-Content $log -Tail 100; throw "Install failed: $($install.ExitCode)" }
+          $exe = Join-Path $env:ProgramFiles 'Tooded App\Tooded App\Tooded_EFCore.exe'
+          if (!(Test-Path $exe)) { throw "Installed exe missing: $exe" }
+          $env:TOODED_ANDMED_KAUST = Join-Path $env:RUNNER_TEMP 'ToodedInstalledTest'
+          $env:DOTNET_ROOT = Join-Path $env:RUNNER_TEMP 'no-dotnet'
+          $app = Start-Process $exe -PassThru
+          try {
+            Start-Sleep -Seconds 8
+            $app.Refresh()
+            if ($app.HasExited) { throw 'Installed app exited before login.' }
+            if ($app.MainWindowTitle -notlike '*sisselogimine*') { throw "Unexpected installed window: $($app.MainWindowTitle)" }
+            if (!(Test-Path "$env:TOODED_ANDMED_KAUST\tooded.db")) { throw 'First-run database was not created.' }
+            $shell = New-Object -ComObject WScript.Shell
+            $desktop = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) 'Tooded App.lnk'
+            $menu = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'Tooded App.lnk'
+            foreach ($shortcut in @($desktop, $menu)) {
+              if (!(Test-Path $shortcut)) { throw "Shortcut missing: $shortcut" }
+              if ($shell.CreateShortcut($shortcut).TargetPath -ne $exe) { throw "Shortcut target is incorrect: $shortcut" }
+            }
+            'PASS: MSI installs, shortcuts resolve, installed app opens login and creates its database.' | Set-Content artifacts/installed-smoke.log
+          } finally {
+            if (!$app.HasExited) { $app.Kill(); $app.WaitForExit() }
+            $remove = Start-Process msiexec.exe -ArgumentList "/x `"$msi`" /qn /norestart" -Wait -PassThru
+            if ($remove.ExitCode -notin 0, 3010) { throw "Uninstall failed: $($remove.ExitCode)" }
+            if (Test-Path $exe) { throw 'Executable remains after uninstall.' }
+            if (!(Test-Path "$env:TOODED_ANDMED_KAUST\tooded.db")) { throw 'Uninstall removed user data.' }
+          }
+      - name: Upload installer, portable app and verification logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tooded-App-Windows-x64
+          path: |
+            installer/Release/*.msi
+            installer/Release/setup.exe
+            artifacts/publish/
+            artifacts/*.log
+            artifacts/tests/*.trx
+          if-no-files-found: error

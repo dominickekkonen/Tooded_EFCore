@@ -1,8 +1,5 @@
 {
   "profiles": {
-    "Tooded_EFCore": {
-      "commandName": "Project",
-      "workingDirectory": "C:\\Users\\opilane\\source\\repos\\Tooded_EFCore"
-    }
+    "Tooded_EFCore": { "commandName": "Project" }
   }
 }

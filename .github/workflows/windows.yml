@@ -52,6 +52,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Cannot configure installer builder.' }
           } finally { Pop-Location }
       - name: Build assignment Setup Project
+        timeout-minutes: 6
         shell: pwsh
         run: |
           & "$env:VS_PATH\Common7\IDE\devenv.com" ToodedInstaller.sln /Build Release /Project ToodedInstaller /Out artifacts/installer-build.log
@@ -80,15 +81,29 @@ jobs:
             $menu = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'Tooded App.lnk'
             foreach ($shortcut in @($desktop, $menu)) {
               if (!(Test-Path $shortcut)) { throw "Shortcut missing: $shortcut" }
-              if ($shell.CreateShortcut($shortcut).TargetPath -ne $exe) { throw "Shortcut target is incorrect: $shortcut" }
+              Write-Host "Launching shortcut: $shortcut (stored target: $($shell.CreateShortcut($shortcut).TargetPath))"
+              $app.CloseMainWindow() | Out-Null
+              if (!$app.WaitForExit(5000)) { throw 'Closing login did not end the installed app.' }
+              Start-Process $shortcut
+              $app = $null
+              for ($attempt = 0; $attempt -lt 10; $attempt++) {
+                Start-Sleep -Seconds 1
+                $app = Get-Process -Name Tooded_EFCore -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Select-Object -First 1
+                if ($app) {
+                  $app.Refresh()
+                  if ($app.MainWindowTitle -like '*sisselogimine*') { break }
+                }
+              }
+              if (!$app -or $app.MainWindowTitle -notlike '*sisselogimine*') { throw "Shortcut did not launch the login window: $shortcut" }
             }
-            'PASS: MSI installs, shortcuts resolve, installed app opens login and creates its database.' | Set-Content artifacts/installed-smoke.log
+            'PASS: MSI installs, both shortcuts launch login, first-run database is created, and closing login exits.' | Tee-Object artifacts/installed-smoke.log
           } finally {
-            if (!$app.HasExited) { $app.Kill(); $app.WaitForExit() }
+            if ($app -and !$app.HasExited) { $app.Kill(); $app.WaitForExit() }
             $remove = Start-Process msiexec.exe -ArgumentList "/x `"$msi`" /qn /norestart" -Wait -PassThru
             if ($remove.ExitCode -notin 0, 3010) { throw "Uninstall failed: $($remove.ExitCode)" }
             if (Test-Path $exe) { throw 'Executable remains after uninstall.' }
             if (!(Test-Path "$env:TOODED_ANDMED_KAUST\tooded.db")) { throw 'Uninstall removed user data.' }
+            'PASS: Uninstall removes the executable and preserves the user database.' | Tee-Object -Append artifacts/installed-smoke.log
           }
       - name: Upload installer, portable app and verification logs
         if: always()

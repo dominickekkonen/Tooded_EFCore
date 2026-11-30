@@ -102,7 +102,7 @@
             "{A582A373-4685-4296-BEFE-614B80A702C3}:_TOODED_ICON"
             {
             "SourcePath" = "8:..\\Tooded_EFCore\\Tooded.ico"
-            "TargetName" = "8:Tooded.ico"
+            "TargetName" = "8:ToodedInstaller.ico"
             "Tag" = "8:"
             "Folder" = "8:_6A06B8D5AD394233B314F92E5CEC0E55"
             "Condition" = "8:"

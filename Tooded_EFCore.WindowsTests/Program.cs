@@ -11,7 +11,7 @@ internal static class Program
     [STAThread]
     private static int Main()
     {
-        string kaust = Path.Combine(Path.GetTempPath(), "ToodedWindows_" + Guid.NewGuid().ToString("N"));
+        string kaust = Path.Combine(Path.GetTempPath(), "ToodedVormitestid_" + Guid.NewGuid().ToString("N"));
         Environment.SetEnvironmentVariable("TOODED_ANDMED_KAUST", kaust);
         ApplicationConfiguration.Initialize();
         try
@@ -42,33 +42,33 @@ internal static class Program
                     {
                         var tekst = new StringBuilder(1024);
                         GetWindowText(aken, tekst, tekst.Capacity);
-                        Console.Error.WriteLine("OPEN WINDOW: " + tekst);
+                        Console.Error.WriteLine("AVATUD AKEN: " + tekst);
                     }
                     return true;
                 }, 0);
                 Environment.Exit(2);
             }, null, 60000, Timeout.Infinite);
-            Console.WriteLine("START: login");
-            using (var login = new LoginForm())
+            Console.WriteLine("ALGUS: sisselogimine");
+            using (var sisselogimine = new LoginForm())
             {
-                login.Show();
+                sisselogimine.Show();
                 Application.DoEvents();
-                Pilt(login, "login");
-                Leia<TextBox>(login, "email").Text = "ADMIN@ADMIN.EE";
-                Leia<TextBox>(login, "parool").Text = "admin123";
-                Leia<Button>(login, "sisene").PerformClick();
+                Pilt(sisselogimine, "sisselogimine");
+                Leia<TextBox>(sisselogimine, "email").Text = "ADMIN@ADMIN.EE";
+                Leia<TextBox>(sisselogimine, "parool").Text = "admin123";
+                Leia<Button>(sisselogimine, "sisene").PerformClick();
                 Kontroll(AktiivneKasutaja.OnAdmin, "E-postiga admini sisselogimine");
-                login.Close();
+                sisselogimine.Close();
             }
-            using (var menu = new FormMain())
-                Kontroll(Leia<Button>(menu, "haldus").Enabled, "Admini tootehaldus on lubatud");
+            using (var menyy = new FormMain())
+                Kontroll(Leia<Button>(menyy, "haldus").Enabled, "Admini tootehaldus on lubatud");
             using (var haldur = new Form2())
             {
-                Console.WriteLine("START: haldur");
+                Console.WriteLine("ALGUS: tootehaldur");
                 haldur.Show();
                 Application.DoEvents();
                 var tabel = Leia<DataGridView>(haldur, "tooted");
-                Console.WriteLine("START: kustuta ilma valikuta");
+                Console.WriteLine("ALGUS: kustutamine ilma valikuta");
                 Leia<Button>(haldur, "kustuta").PerformClick();
                 Kontroll(dialoogid > 0, "Kustutamine ilma valikuta annab teate");
                 Leia<TextBox>(haldur, "nimi").Text = "Pildita õun";
@@ -134,13 +134,13 @@ internal static class Program
                 arve.Close();
             }
             using (var db = new ToodedContext()) AktiivneKasutaja.Alusta(db.Kasutajad.Single(k => k.Roll == "kasutaja"));
-            using (var menu = new FormMain()) Kontroll(!Leia<Button>(menu, "haldus").Enabled, "Tavakasutaja haldusnupp on keelatud");
+            using (var menyy = new FormMain()) Kontroll(!Leia<Button>(menyy, "haldus").Enabled, "Tavakasutaja haldusnupp on keelatud");
             bool keelatud = false;
             try { using var vorm = new Form2(); }
             catch (UnauthorizedAccessException) { keelatud = true; }
             Kontroll(keelatud, "Form2 otsene avamine on tavakasutajale keelatud");
-            using (var menu = new FormMain()) { menu.Show(); Application.DoEvents(); menu.Close(); Kontroll(!menu.Visible && !menu.LogiValja, "Peamenüü X lõpetab töö"); }
-            Console.WriteLine($"PASS: {kontrollid} Windowsi vormikontrolli.");
+            using (var menyy = new FormMain()) { menyy.Show(); Application.DoEvents(); menyy.Close(); Kontroll(!menyy.Visible && !menyy.LogiValja, "Peamenüü X lõpetab töö"); }
+            Console.WriteLine($"LÄBITUD: {kontrollid} Windowsi vormikontrolli.");
             return 0;
         }
         catch (Exception viga) { Console.Error.WriteLine(viga); return 1; }
@@ -174,7 +174,7 @@ internal static class Program
     {
         if (!sobib) throw new InvalidOperationException(kirjeldus);
         kontrollid++;
-        Console.WriteLine("PASS: " + kirjeldus);
+        Console.WriteLine("LÄBITUD: " + kirjeldus);
     }
     private delegate bool AknaTegevus(nint aken, nint parameeter);
     [DllImport("user32.dll")] private static extern bool EnumWindows(AknaTegevus tegevus, nint parameeter);

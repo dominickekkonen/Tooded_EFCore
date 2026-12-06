@@ -12,7 +12,7 @@ namespace Tooded_EFCore.Tests;
 
 public class Nouded : IDisposable
 {
-    private readonly string kaust = Path.Combine(Path.GetTempPath(), "ToodedTests_" + Guid.NewGuid().ToString("N"));
+    private readonly string kaust = Path.Combine(Path.GetTempPath(), "ToodedTestid_" + Guid.NewGuid().ToString("N"));
 
     public Nouded()
     {
@@ -293,11 +293,11 @@ public class Nouded : IDisposable
         if (naidised != null)
         {
             Directory.CreateDirectory(naidised);
-            File.Copy(fail, Path.Combine(naidised, "demo-invoice.pdf"), true);
-            File.WriteAllBytes(Path.Combine(naidised, "demo-email.eml"), eml.ToArray());
+            File.Copy(fail, Path.Combine(naidised, "naidisarve.pdf"), true);
+            File.WriteAllBytes(Path.Combine(naidised, "naidiskiri.eml"), eml.ToArray());
         }
-        File.Move(fail, fail + ".moved");
-        Assert.Throws<InvalidOperationException>(() => TsekiPost.LooKiri(seaded, "vale", fail + ".moved"));
+        File.Move(fail, fail + ".teisaldatud");
+        Assert.Throws<InvalidOperationException>(() => TsekiPost.LooKiri(seaded, "vale", fail + ".teisaldatud"));
     }
 
     [Fact]

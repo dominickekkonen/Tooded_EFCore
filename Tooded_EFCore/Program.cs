@@ -9,7 +9,9 @@ internal static class Program
     private static void Main()
     {
         ApplicationConfiguration.Initialize();
-        CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("et-EE");
+        var kultuur = CultureInfo.GetCultureInfo("et-EE");
+        CultureInfo.DefaultThreadCurrentCulture = kultuur;
+        CultureInfo.DefaultThreadCurrentUICulture = kultuur;
         try
         {
             Kaustad.Loo();
@@ -33,12 +35,12 @@ internal static class Program
         }
         while (true)
         {
-            using var login = new LoginForm();
-            if (login.ShowDialog() != DialogResult.OK) break;
-            using var menu = new FormMain();
-            Application.Run(menu);
+            using var sisselogimine = new LoginForm();
+            if (sisselogimine.ShowDialog() != DialogResult.OK) break;
+            using var menyy = new FormMain();
+            Application.Run(menyy);
             AktiivneKasutaja.Lopeta();
-            if (!menu.LogiValja) break;
+            if (!menyy.LogiValja) break;
         }
     }
 }

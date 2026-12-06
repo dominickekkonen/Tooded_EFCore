@@ -8,6 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Tooded_EFCore</RootNamespace>
     <AssemblyName>Tooded_EFCore</AssemblyName>
+    <Version>1.0.1</Version>
     <ApplicationIcon>Tooded.ico</ApplicationIcon>
     <!-- Vormid ehitatakse koodis. Varasemaid Designer-faile ei muudeta ega käivitata. -->
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>

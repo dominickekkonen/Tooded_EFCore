@@ -79,5 +79,5 @@ public class ToodedContext : DbContext
 
 public class ToodedContextFactory : IDesignTimeDbContextFactory<ToodedContext>
 {
-    public ToodedContext CreateDbContext(string[] args) => new();
+    public ToodedContext CreateDbContext(string[] argumendid) => new();
 }

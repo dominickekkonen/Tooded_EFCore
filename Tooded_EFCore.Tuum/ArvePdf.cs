@@ -8,12 +8,12 @@ namespace Tooded_EFCore;
 public sealed class ArveFondid : IFontResolver
 {
     public string DefaultFontName => "DejaVu Sans";
-    public FontResolverInfo ResolveTypeface(string familyName, bool isBold, bool isItalic) =>
-        new(isBold ? "DejaVuSans-Bold" : "DejaVuSans");
+    public FontResolverInfo ResolveTypeface(string perekonnaNimi, bool rasvane, bool kaldkiri) =>
+        new(rasvane ? "DejaVuSans-Bold" : "DejaVuSans");
 
-    public byte[] GetFont(string faceName)
+    public byte[] GetFont(string fondiNimi)
     {
-        string nimi = faceName == "DejaVuSans-Bold" ? "DejaVuSans-Bold" : "DejaVuSans";
+        string nimi = fondiNimi == "DejaVuSans-Bold" ? "DejaVuSans-Bold" : "DejaVuSans";
         using var voog = typeof(ArveFondid).Assembly.GetManifestResourceStream($"Tooded_EFCore.Fonts.{nimi}.ttf")
             ?? throw new InvalidOperationException("Arve font puudub.");
         using var koopia = new MemoryStream();
@@ -37,7 +37,7 @@ public static class ArvePdf
         string ajutine = Path.Combine(kaust, Guid.NewGuid().ToString("N") + ".tmp");
         using var dokument = new PdfDocument();
         dokument.Info.Title = $"Arve {tellimus.Id}";
-        dokument.Info.Author = "Tooded App";
+        dokument.Info.Author = "Toodete pood";
         var font = new XFont("DejaVu Sans", 10, XFontStyle.Regular, new XPdfFontOptions(PdfFontEncoding.Unicode));
         var paks = new XFont("DejaVu Sans", 12, XFontStyle.Bold, new XPdfFontOptions(PdfFontEncoding.Unicode));
         XGraphics? joonis = null;

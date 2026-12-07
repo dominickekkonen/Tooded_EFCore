@@ -3,3 +3,13 @@ bin/
 obj/
 *.user
 *.suo
+artifacts/
+TestResults/
+installer/Debug/
+installer/Release/
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+smtp.json
+.env

@@ -1,242 +1,148 @@
-﻿using System.Diagnostics;
-using System.Net.Mail;
+using System.Diagnostics;
 
 namespace Tooded_EFCore;
 
 public class ArveForm : Form
 {
-    private readonly Kasutaja buyer;
-    private readonly Dictionary<int, int> cart;
-    private readonly List<Toode> products;
+    private readonly DataGridView korviTabel = VaateAbi.Tabel("ostukorv");
+    private readonly DataGridView ajalooTabel = VaateAbi.Tabel("ajalugu");
+    private readonly DataGridView arveRead = VaateAbi.Tabel("arveRead");
+    private readonly Label kokku = new() { AutoSize = true, Margin = new Padding(12) };
+    private readonly Label arveSilt = new() { AutoSize = true, Margin = new Padding(10) };
+    private readonly TextBox saaja = new() { Name = "saaja", Width = 280, MaxLength = 254, PlaceholderText = "Saaja e-post" };
+    private readonly TabControl vahelehed = new() { Dock = DockStyle.Fill };
+    private Tellimus? valitudArve;
+    private bool laadimine;
+    private bool saatmine;
 
-    private readonly ListBox list = new();
-    private readonly Label total = new();
-    private readonly Label status = new();
-    private readonly TextBox email = new();
-
-    private readonly Button remove = new();
-    private readonly Button send = new();
-    private readonly Button open = new();
-
-    private Tellimus? savedOrder;
-    private string? pdf;
-
-    public ArveForm(
-        Kasutaja kasutaja,
-        Dictionary<int, int> korv,
-        List<Toode> tooted)
+    public ArveForm()
     {
-        buyer = kasutaja;
-        cart = korv;
-        products = tooted;
+        if (AktiivneKasutaja.Id <= 0) throw new UnauthorizedAccessException("Logi sisse.");
+        VaateAbi.Vorm(this, "Ostukorv ja arve", 1050, 740);
+        saaja.Text = AktiivneKasutaja.Email;
+        var korv = new TabPage("Ostukorv");
+        var korviNupud = VaateAbi.Riba(100);
+        korviNupud.Dock = DockStyle.Bottom;
+        korviNupud.Controls.AddRange(new Control[] {
+            VaateAbi.Nupp("Eemalda valitud rida", (_, _) => Eemalda()),
+            VaateAbi.Nupp("Kinnita ost ja loo PDF", (_, _) => Kinnita(), "kinnita"), kokku,
+            new Label { Text = "Õppepood: kinnitamine salvestab tellimuse ja vähendab laoseisu. Päris makset ei tehta.", AutoSize = true, Margin = new Padding(10) } });
+        korv.Controls.Add(korviTabel);
+        korv.Controls.Add(korviNupud);
+        var ajalugu = new TabPage("Minu arved");
+        var jaotus = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, Height = 450, SplitterDistance = 190 };
+        jaotus.Panel1.Controls.Add(ajalooTabel);
+        jaotus.Panel2.Controls.Add(arveRead);
+        ajalugu.Controls.Add(jaotus);
+        vahelehed.TabPages.AddRange(new[] { korv, ajalugu });
+        var arveNupud = VaateAbi.Riba(150);
+        arveNupud.Dock = DockStyle.Bottom;
+        arveNupud.Controls.AddRange(new Control[] {
+            new Label { Text = "Valitud salvestatud arve:", AutoSize = true, Margin = new Padding(10) }, arveSilt,
+            VaateAbi.Nupp("Loo / ava PDF", (_, _) => VaateAbi.Proovi(AvaPdf)),
+            VaateAbi.Nupp("Ava arvete kaust", (_, _) => VaateAbi.Proovi(() => Ava(Kaustad.Arved))) });
+        arveNupud.SetFlowBreak(arveNupud.Controls[^1], true);
+        arveNupud.Controls.AddRange(new Control[] { saaja,
+            VaateAbi.Nupp("Saada PDF e-postiga", async (_, _) => await SaadaAsync()),
+            VaateAbi.Nupp("E-posti seaded…", (_, _) => VaateAbi.Proovi(() => { using var vorm = new PostiSeadeteForm(); vorm.ShowDialog(this); })) });
+        Controls.Add(vahelehed);
+        Controls.Add(arveNupud);
+        ajalooTabel.SelectionChanged += (_, _) => ValiAjaloost();
+        Shown += (_, _) => VaateAbi.Proovi(() => { NaitaKorvi(); LaeAjalugu(); });
+        FormClosing += (_, e) => { if (saatmine) e.Cancel = true; };
+    }
 
-        Text = "Ostukorv ja PDF-arve";
-        ClientSize = new Size(850, 440);
-        StartPosition = FormStartPosition.CenterParent;
+    private void NaitaKorvi()
+    {
+        korviTabel.DataSource = Ostukorv.Read.Select(r => new { r.ToodeId, r.Nimi, r.Kogus, r.Hind, r.Summa }).ToList();
+        korviTabel.Columns[nameof(OstukorviRida.ToodeId)]!.Visible = false;
+        foreach (string nimi in new[] { "Hind", "Summa" }) korviTabel.Columns[nimi]!.DefaultCellStyle.Format = "F2";
+        kokku.Text = $"Kokku: {Ostukorv.Kokku:F2} €";
+    }
 
-        list.SetBounds(20, 20, 510, 330);
-        list.HorizontalScrollbar = true;
+    private void Eemalda()
+    {
+        if (korviTabel.SelectedRows.Count == 0) { MessageBox.Show("Vali ostukorvist rida."); return; }
+        int id = Convert.ToInt32(korviTabel.SelectedRows[0].Cells[nameof(OstukorviRida.ToodeId)].Value);
+        Ostukorv.Eemalda(id);
+        NaitaKorvi();
+    }
 
-        total.SetBounds(20, 365, 510, 30);
-        total.Font = new Font(Font, FontStyle.Bold);
-
-        email.SetBounds(550, 20, 280, 28);
-        email.PlaceholderText = "Saaja e-post";
-        email.Text = buyer.Epost;
-
-        AddButton(
-            remove, "Eemalda valitud rida", 70, RemoveRow);
-
-        AddButton(
-            new Button(),
-            "Kinnita ost / genereeri PDF",
-            120,
-            Generate);
-
-        AddButton(open, "Ava PDF", 170, () =>
+    private void Kinnita()
+    {
+        VaateAbi.Proovi(() =>
         {
-            if (pdf != null)
-            {
-                Process.Start(new ProcessStartInfo(pdf)
-                {
-                    UseShellExecute = true
-                });
-            }
+            if (Ostukorv.Read.Count == 0) throw new InvalidOperationException("Ostukorv on tühi.");
+            if (MessageBox.Show(this, $"Kas kinnitada ost summas {Ostukorv.Kokku:F2} €?", "Kinnita ost",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            using (var db = new ToodedContext()) valitudArve = ArveOst.Salvesta(db, Ostukorv.Read);
+            Ostukorv.Tuhjenda();
+            NaitaKorvi();
+            LaeAjalugu(valitudArve.Id);
+            vahelehed.SelectedIndex = 1;
+            // Kui PDF loomine ebaõnnestub, jääb tellimus alles. Ajaloost saab uuesti proovida.
+            AvaPdf();
         });
-
-        AddButton(send, "Saada e-postiga", 220, null);
-        send.Click += async (_, _) => await Send();
-
-        status.SetBounds(550, 280, 280, 130);
-        status.AutoEllipsis = true;
-
-        Controls.AddRange(new Control[]
-        {
-            list, total, email, status
-        });
-
-        RefreshRows();
     }
 
-    private void AddButton(
-        Button button,
-        string text,
-        int y,
-        Action? action)
+    private void LaeAjalugu(int? id = null)
     {
-        button.Text = text;
-        button.SetBounds(550, y, 280, 38);
-
-        if (action != null)
-        {
-            button.Click += (_, _) =>
-            {
-                try
-                {
-                    action();
-                }
-                catch (Exception ex)
-                {
-                    RefreshRows();
-                    MessageBox.Show(
-                        ex.GetBaseException().Message, "Viga");
-                }
-            };
-        }
-
-        Controls.Add(button);
-    }
-
-    private void RefreshRows()
-    {
-        list.Items.Clear();
-
-        if (savedOrder != null)
-        {
-            foreach (var row in savedOrder.Read)
-            {
-                list.Items.Add(
-                    $"{row.ToodeNimi} – {row.Kogus} tk × " +
-                    $"{row.Hind:F2} € = " +
-                    $"{row.Kogus * row.Hind:F2} €");
-            }
-
-            total.Text = $"Kokku: {savedOrder.Summa:F2} €";
-        }
-        else
-        {
-            decimal sum = 0;
-
-            foreach (var item in cart)
-            {
-                var product = products.FirstOrDefault(
-                    t => t.Id == item.Key);
-
-                if (product == null)
-                    continue;
-
-                list.Items.Add(new CartRow(
-                    product.Id,
-                    $"{product.Toodenimetus} – {item.Value} tk × " +
-                    $"{product.Hind:F2} € = " +
-                    $"{item.Value * product.Hind:F2} €"));
-
-                sum += item.Value * product.Hind;
-            }
-
-            total.Text = $"Kokku: {sum:F2} €";
-        }
-
-        remove.Enabled = savedOrder == null;
-        send.Enabled = open.Enabled = pdf != null;
-    }
-
-    private sealed record CartRow(int Id, string Text)
-    {
-        public override string ToString() => Text;
-    }
-
-    private void RemoveRow()
-    {
-        if (savedOrder == null &&
-            list.SelectedItem is CartRow row)
-        {
-            cart.Remove(row.Id);
-            RefreshRows();
-        }
-    }
-
-    private void Generate()
-    {
-        if (savedOrder == null)
-        {
-            if (cart.Count == 0)
-            {
-                MessageBox.Show("Ostukorv on tühi.");
-                return;
-            }
-
-            if (MessageBox.Show(
-                "Kas kinnitan ostu ja vähendan laoseisu?",
-                "Kinnitus",
-                MessageBoxButtons.YesNo) != DialogResult.Yes)
-            {
-                return;
-            }
-
-            using var db = new ToodedContext();
-
-            savedOrder = ArveOst.Salvesta(
-                db, buyer, cart, products);
-
-            cart.Clear();
-
-            status.Text =
-                $"Tellimus nr {savedOrder.Id} on salvestatud. " +
-                "PDF-i saab vajadusel uuesti genereerida.";
-        }
-
-        // Repeated generation reuses the saved order.
-        pdf = ArvePdf.Loo(buyer, savedOrder);
-
-        status.Text = "PDF on loodud:\n" + pdf;
-        RefreshRows();
-    }
-
-    private async Task Send()
-    {
-        if (pdf == null || savedOrder == null)
-            return;
-
-        if (!MailAddress.TryCreate(email.Text.Trim(), out _))
-        {
-            MessageBox.Show(
-                "Sisesta korrektne e-posti aadress.");
-            return;
-        }
-
-        Enabled = false;
-
+        laadimine = true;
         try
         {
-            string? error = await TsekiPost.SaadaAsync(
-                buyer, savedOrder, pdf, email.Text.Trim());
+            using var db = new ToodedContext();
+            ajalooTabel.DataSource = ArveOst.Ajalugu(db).Select(t => new { t.Id, t.Aeg, t.Summa }).ToList();
+            ajalooTabel.Columns["Summa"]!.DefaultCellStyle.Format = "F2";
+            ajalooTabel.ClearSelection();
+            ajalooTabel.CurrentCell = null;
+            if (id.HasValue)
+                foreach (DataGridViewRow rida in ajalooTabel.Rows)
+                    if (Convert.ToInt32(rida.Cells["Id"].Value) == id.Value) rida.Selected = true;
+        }
+        finally { laadimine = false; }
+        if (id.HasValue) ValiAjaloost();
+        else arveSilt.Text = "Vali arve vahelehelt „Minu arved“.";
+    }
 
-            if (!IsDisposed)
-            {
-                MessageBox.Show(
-                    error ?? "Arve saadetud PDF-manusena!");
-            }
-        }
-        catch (Exception ex)
+    private void ValiAjaloost()
+    {
+        if (laadimine || ajalooTabel.SelectedRows.Count == 0) return;
+        VaateAbi.Proovi(() =>
         {
-            if (!IsDisposed)
-                MessageBox.Show(ex.GetBaseException().Message);
-        }
-        finally
+            int id = Convert.ToInt32(ajalooTabel.SelectedRows[0].Cells["Id"].Value);
+            using var db = new ToodedContext();
+            valitudArve = ArveOst.Lae(db, id);
+            arveRead.DataSource = valitudArve.Read.Select(r => new { r.ToodeNimi, r.Kogus, r.Hind, r.Summa }).ToList();
+            foreach (string nimi in new[] { "Hind", "Summa" }) arveRead.Columns[nimi]!.DefaultCellStyle.Format = "F2";
+            arveSilt.Text = $"Nr {id}, {valitudArve.Summa:F2} €";
+        });
+    }
+
+    private string LooPdf()
+    {
+        if (valitudArve == null) throw new InvalidOperationException("Kinnita ost või vali salvestatud arve ajaloost.");
+        return ArvePdf.Loo(valitudArve);
+    }
+
+    private static void Ava(string tee) => Process.Start(new ProcessStartInfo(tee) { UseShellExecute = true });
+    private void AvaPdf() => Ava(LooPdf());
+
+    private async Task SaadaAsync()
+    {
+        if (saatmine) return;
+        try
         {
-            if (!IsDisposed)
-                Enabled = true;
+            string aadress = KasutajaTeenus.KontrolliEmail(saaja.Text);
+            var seaded = PostiSeaded.Lae();
+            seaded.Kontrolli();
+            string pdf = LooPdf();
+            saatmine = true;
+            Enabled = false;
+            UseWaitCursor = true;
+            await TsekiPost.SaadaAsync(seaded, aadress, pdf);
+            MessageBox.Show(this, "Arve on saadetud.", "E-post");
         }
+        catch (Exception viga) { MessageBox.Show(this, "Saatmine ebaõnnestus. Tellimus on alles; saad uuesti proovida.\n" + viga.Message, "E-post"); }
+        finally { saatmine = false; Enabled = true; UseWaitCursor = false; }
     }
 }

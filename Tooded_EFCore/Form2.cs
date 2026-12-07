@@ -1,301 +1,218 @@
+using System.Text;
 using Microsoft.EntityFrameworkCore;
-using System;
-using System.IO;
-using System.Linq;
-using System.Windows.Forms;
 
-namespace Tooded_EFCore
+namespace Tooded_EFCore;
+
+public class Form2 : Form
 {
-    public partial class Form2 : Form
+    private readonly DataGridView tabel = VaateAbi.Tabel("tooted");
+    private readonly TextBox nimi = new() { Name = "nimi", MaxLength = 100 };
+    private readonly TextBox kood = new() { Name = "tootekood", MaxLength = 40 };
+    private readonly NumericUpDown kogus = new() { Name = "kogus", Maximum = int.MaxValue };
+    private readonly NumericUpDown hind = new() { Name = "hind", DecimalPlaces = 2, Maximum = 99999999.99m };
+    private readonly ComboBox kategooria = new() { Name = "kategooria", DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly PictureBox eelvaade = new() { SizeMode = PictureBoxSizeMode.Zoom, BorderStyle = BorderStyle.FixedSingle };
+    private readonly TextBox otsing = new() { PlaceholderText = "Otsi nime vÃµi tootekoodi", Width = 240 };
+    private readonly CheckBox vaheLaos = new() { Text = "Ainult laoseis â‰¤ 5", AutoSize = true, Margin = new Padding(12) };
+    private int? valitudId;
+    private string? olemasolevPilt;
+    private string? uusPilt;
+    private bool laadimine;
+
+    public Form2()
     {
-        private readonly ToodedContext _db;
-        private string valitudPilt;
+        AktiivneKasutaja.NouaAdmin();
+        VaateAbi.Vorm(this, "Tootehaldur", 1050, 720);
+        var sisestus = new Panel { Dock = DockStyle.Top, Height = 245 };
+        LisaVali(sisestus, "Tootenimetus", nimi, 15, 15, 270);
+        LisaVali(sisestus, "Tootekood (valikuline)", kood, 310, 15, 220);
+        LisaVali(sisestus, "Kogus", kogus, 15, 80, 120);
+        LisaVali(sisestus, "Hind (â‚¬)", hind, 160, 80, 125);
+        LisaVali(sisestus, "Kategooria", kategooria, 310, 80, 220);
+        eelvaade.SetBounds(560, 15, 180, 150);
+        sisestus.Controls.Add(eelvaade);
+        var valiPilt = VaateAbi.Nupp("Vali piltâ€¦", (_, _) => ValiPilt());
+        valiPilt.Location = new Point(760, 25);
+        var eemaldaPilt = VaateAbi.Nupp("Eemalda pilt", (_, _) => { uusPilt = olemasolevPilt = null; PildiAbi.Sea(eelvaade, null); });
+        eemaldaPilt.Location = new Point(760, 70);
+        var lisaKategooria = VaateAbi.Nupp("Lisa kategooria", (_, _) => LisaKategooria(), "lisaKategooria");
+        lisaKategooria.Location = new Point(760, 115);
+        sisestus.Controls.AddRange(new Control[] { valiPilt, eemaldaPilt, lisaKategooria });
+        var nupud = VaateAbi.Riba();
+        nupud.Dock = DockStyle.Bottom;
+        nupud.Controls.AddRange(new Control[] {
+            VaateAbi.Nupp("Lisa uus toode", (_, _) => Salvesta(false), "lisa"),
+            VaateAbi.Nupp("Muuda valitud", (_, _) => Salvesta(true), "muuda"),
+            VaateAbi.Nupp("Kustuta", (_, _) => Kustuta(), "kustuta"),
+            VaateAbi.Nupp("TÃ¼hjenda vÃ¤ljad", (_, _) => Tuhjenda(), "tuhjenda"),
+            VaateAbi.Nupp("Ekspordi CSVâ€¦", (_, _) => Ekspordi()) });
+        sisestus.Controls.Add(nupud);
+        var filter = VaateAbi.Riba();
+        filter.Controls.AddRange(new Control[] { otsing, vaheLaos, VaateAbi.Nupp("VÃ¤rskenda", (_, _) => LaeTooted()) });
+        Controls.Add(tabel);
+        Controls.Add(filter);
+        Controls.Add(sisestus);
+        tabel.SelectionChanged += (_, _) => ValiRida();
+        otsing.TextChanged += (_, _) => LaeTooted();
+        vaheLaos.CheckedChanged += (_, _) => LaeTooted();
+        Shown += (_, _) => VaateAbi.Proovi(() => { LaeKategooriad(); LaeTooted(); });
+    }
 
-        public Form2()
+    private static void LisaVali(Control vanem, string tekst, Control vali, int x, int y, int laius)
+    {
+        vanem.Controls.Add(new Label { Text = tekst, Left = x, Top = y, Width = laius, Height = 24 });
+        vali.SetBounds(x, y + 27, laius, 29);
+        vanem.Controls.Add(vali);
+    }
+
+    private void LaeKategooriad(int? id = null)
+    {
+        using var db = new ToodedContext();
+        kategooria.DisplayMember = nameof(Kategooria.Kategooria_nimetus);
+        kategooria.ValueMember = nameof(Kategooria.Id);
+        kategooria.DataSource = db.Kategooriad.AsNoTracking().OrderBy(k => k.Kategooria_nimetus).ToList();
+        if (id.HasValue) kategooria.SelectedValue = id.Value;
+        else kategooria.SelectedIndex = -1;
+    }
+
+    private void LaeTooted()
+    {
+        VaateAbi.Proovi(() =>
         {
-            InitializeComponent();
-            var btnLisaKategooria = new Button
+            using var db = new ToodedContext();
+            string otsitav = otsing.Text.Trim();
+            var tooted = db.Tooted.AsNoTracking().Include(t => t.Kategooria).ToList()
+                .Where(t => t.Toodenimetus.Contains(otsitav, StringComparison.OrdinalIgnoreCase)
+                    || (t.Tootekood?.Contains(otsitav, StringComparison.OrdinalIgnoreCase) ?? false))
+                .Where(t => !vaheLaos.Checked || t.Kogus <= 5).OrderBy(t => t.Toodenimetus).ToList();
+            laadimine = true;
+            try
             {
-                Text = "Lisa kategooria",
-                Location = new Point(12, 330),
-                Size = new Size(170, 35)
-            };
-
-            btnLisaKategooria.Click += btnLisaKategooria_Click;
-            Controls.Add(btnLisaKategooria);
-            _db = new ToodedContext();
-
-            if (!KontrolliOigusi())
-            {
-                Shown += (s, e) => Close();
-                return;
+                tabel.DataSource = tooted.Select(t => new { t.Id, t.Tootekood, t.Toodenimetus, t.Kogus, t.Hind,
+                    Kategooria = t.Kategooria!.Kategooria_nimetus }).ToList();
+                tabel.Columns[nameof(Toode.Hind)]!.DefaultCellStyle.Format = "F2";
+                foreach (DataGridViewRow rida in tabel.Rows)
+                    if (Convert.ToInt32(rida.Cells[nameof(Toode.Kogus)].Value) <= 5) rida.DefaultCellStyle.BackColor = Color.LemonChiffon;
+                Tuhjenda();
             }
+            finally { laadimine = false; }
+        });
+    }
 
-            LaeKategooriad();
-            LaeTooted();
-        }
-
-        private void LaeKategooriad()
+    private void ValiRida()
+    {
+        if (laadimine || tabel.SelectedRows.Count == 0) return;
+        VaateAbi.Proovi(() =>
         {
-            comboKategooria.DataSource = _db.Kategooriatabel.ToList();
-            comboKategooria.DisplayMember = "Kategooria_nimetus";
-            comboKategooria.ValueMember = "Id";
-        }
+            int id = Convert.ToInt32(tabel.SelectedRows[0].Cells[nameof(Toode.Id)].Value);
+            using var db = new ToodedContext();
+            var toode = db.Tooted.AsNoTracking().SingleOrDefault(t => t.Id == id);
+            if (toode == null) { Tuhjenda(); return; }
+            valitudId = toode.Id;
+            nimi.Text = toode.Toodenimetus;
+            kood.Text = toode.Tootekood ?? "";
+            kogus.Value = Math.Clamp(toode.Kogus, 0, int.MaxValue);
+            hind.Value = Math.Clamp(toode.Hind, 0m, hind.Maximum);
+            kategooria.SelectedValue = toode.KategooriaId;
+            olemasolevPilt = toode.Pilt;
+            uusPilt = null;
+            PildiAbi.Sea(eelvaade, PildiAbi.Lae(toode.Pilt));
+        });
+    }
 
-        private void LaeTooted()
+    private void Tuhjenda()
+    {
+        bool varem = laadimine;
+        laadimine = true;
+        tabel.ClearSelection();
+        tabel.CurrentCell = null;
+        valitudId = null;
+        nimi.Clear();
+        kood.Clear();
+        kogus.Value = hind.Value = 0;
+        kategooria.SelectedIndex = -1;
+        olemasolevPilt = uusPilt = null;
+        PildiAbi.Sea(eelvaade, null);
+        laadimine = varem;
+    }
+
+    private void ValiPilt()
+    {
+        using var dialoog = new OpenFileDialog { Filter = "Pildid|*.jpg;*.jpeg;*.png;*.bmp;*.gif" };
+        if (dialoog.ShowDialog(this) != DialogResult.OK) return;
+        VaateAbi.Proovi(() =>
         {
-            dataGridViewTooted.DataSource = _db.Toodetabel
-                .Include(t => t.Kategooria)
-                .Select(t => new
-                {
-                    t.Id,
-                    t.Toodenimetus,
-                    t.Kogus,
-                    t.Hind,
-                    Kategooria = t.Kategooria.Kategooria_nimetus,
-                    t.Pilt
-                })
-                .ToList();
-        }
+            var pilt = PildiAbi.Ava(dialoog.FileName);
+            PildiAbi.Sea(eelvaade, pilt);
+            uusPilt = dialoog.FileName;
+        });
+    }
 
-        private void btnValiPilt_Click(object sender, EventArgs e)
+    private void Salvesta(bool muuda)
+    {
+        VaateAbi.Proovi(() =>
         {
-            if (!KontrolliOigusi()) return;
-            using var ofd = new OpenFileDialog();
-            ofd.Filter = "Pildid|*.jpg;*.png;*.jpeg";
-
-            if (ofd.ShowDialog() == DialogResult.OK)
-            {
-                valitudPilt = ofd.FileName;
-                picturePilt.Image = Image.FromFile(valitudPilt);
-            }
-        }
-
-        private void btnLisa_Click(object sender, EventArgs e)
-        {
-            if (!KontrolliOigusi()) return;
-            // 1. Check that nothing is empty
-            if (string.IsNullOrWhiteSpace(txtNimetus.Text) ||
-                string.IsNullOrWhiteSpace(txtKogus.Text) ||
-                string.IsNullOrWhiteSpace(txtHind.Text))
-            {
-                MessageBox.Show("Palun täida kõik väljad: toote nimetus, kogus ja hind!",
-                                "Puuduvad andmed", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
-
-            // 2. Check that kogus and hind are valid numbers
-            if (!int.TryParse(txtKogus.Text, out int kogus) || kogus < 0)
-            {
-                MessageBox.Show("Kogus peab olema täisarv (nt 10).",
-                                "Vigane kogus", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                txtKogus.Focus();
-                return;
-            }
-
-            if (!decimal.TryParse(txtHind.Text.Trim().Replace(',', '.'),
-                    System.Globalization.NumberStyles.Number,
-                    System.Globalization.CultureInfo.InvariantCulture,
-                    out decimal hind) || hind < 0)
-            {
-                MessageBox.Show("Hind peab olema number (nt 2,50).",
-                                "Vigane hind", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                txtHind.Focus();
-                return;
-            }
-
-            // 3. Check that a category and a picture were chosen
-            if (comboKategooria.SelectedValue == null)
-            {
-                MessageBox.Show("Palun vali kategooria!",
-                                "Kategooria puudub", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
-
-            if (string.IsNullOrEmpty(valitudPilt))
-            {
-                MessageBox.Show("Palun vali toote pilt!",
-                                "Pilt puudub", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
-
-            // 4. Create the product
-            var uus = new Toode
-            {
-                Toodenimetus = txtNimetus.Text.Trim(),
-                Kogus = kogus,
-                Hind = hind,
-                KategooriaId = (int)comboKategooria.SelectedValue,
-                Pilt = Path.GetFileName(valitudPilt)
-            };
-
-            // 5. Copy the picture into the Images folder
-            Directory.CreateDirectory(PildiAbi.Kaust);
-            string siht = Path.Combine(PildiAbi.Kaust, uus.Pilt);
-            if (!string.Equals(Path.GetFullPath(valitudPilt), Path.GetFullPath(siht),
-                    StringComparison.OrdinalIgnoreCase))
-            {
-                File.Copy(valitudPilt, siht, true);
-            }
-
-            _db.Toodetabel.Add(uus);
-            _db.SaveChanges();
-            LaeTooted();
-
-            // 6. Clear the fields for the next product
-            txtNimetus.Clear();
-            txtKogus.Clear();
-            txtHind.Clear();
-            picturePilt.Image = null;
-            valitudPilt = "";
-        }
-        private void btnLisaKategooria_Click(object? sender, EventArgs e)
-        {
-            if (!KontrolliOigusi()) return;
-
-            string nimetus = Microsoft.VisualBasic.Interaction.InputBox(
-                "Sisesta uue kategooria nimi:",
-                "Lisa kategooria").Trim();
-
-            // Cancel or empty input: save nothing.
-            if (string.IsNullOrWhiteSpace(nimetus))
-                return;
-
-            if (nimetus.Length > 100)
-            {
-                MessageBox.Show(
-                    "Kategooria nimi võib olla kuni 100 tähemärki.");
-                return;
-            }
-
+            if (muuda && (!valitudId.HasValue || tabel.SelectedRows.Count == 0))
+                throw new InvalidOperationException("Vali tabelist toode.");
+            if (kategooria.SelectedValue is not int kategooriaId)
+                throw new InvalidOperationException("Vali kategooria.");
+            string? kopeeritud = uusPilt == null ? null : Kaustad.KopeeriPilt(uusPilt);
             try
             {
                 using var db = new ToodedContext();
-
-                if (db.Kategooriatabel.Any(
-                    k => k.Kategooria_nimetus == nimetus))
-                {
-                    MessageBox.Show("Selline kategooria on juba olemas.");
-                    return;
-                }
-
-                var kategooria = new Kategooria
-                {
-                    Kategooria_nimetus = nimetus,
-                    Kirjeldus = ""
-                };
-
-                db.Kategooriatabel.Add(kategooria);
-                db.SaveChanges();
-
-                LaeKategooriad();
-                comboKategooria.SelectedValue = kategooria.Id;
+                TooteTeenus.Salvesta(db, muuda ? valitudId : null, nimi.Text, (int)kogus.Value, hind.Value,
+                    kategooriaId, kopeeritud ?? olemasolevPilt, kood.Text);
             }
-            catch (Exception ex)
+            catch
             {
-                MessageBox.Show(
-                    "Kategooria lisamine ebaõnnestus.\n" + ex.Message,
-                    "Viga",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
+                if (kopeeritud != null) File.Delete(Path.Combine(Kaustad.Pildid, kopeeritud));
+                throw;
             }
-        }
-        private void dataGridViewTooted_CellClick(object sender, DataGridViewCellEventArgs e)
-        {
-            if (e.RowIndex < 0) return;
-
-            txtNimetus.Text = dataGridViewTooted.Rows[e.RowIndex].Cells["Toodenimetus"].Value.ToString();
-            txtKogus.Text = dataGridViewTooted.Rows[e.RowIndex].Cells["Kogus"].Value.ToString();
-            txtHind.Text = dataGridViewTooted.Rows[e.RowIndex].Cells["Hind"].Value.ToString();
-
-            string pilt = dataGridViewTooted.Rows[e.RowIndex].Cells["Pilt"].Value?.ToString();
-
-            if (!string.IsNullOrEmpty(pilt) && File.Exists(Path.Combine(PildiAbi.Kaust, pilt)))
-                picturePilt.Image = Image.FromFile(Path.Combine(PildiAbi.Kaust, pilt));
-        }
-        private bool KontrolliOigusi()
-        {
-            if (AktiivneKasutaja.OnAdmin)
-                return true;
-
-            MessageBox.Show(
-                "Toodete haldus on ainult administraatorile.",
-                "Ligipääs keelatud");
-
-            return false;
-        }
-        private void btnUuenda_Click(object sender, EventArgs e)
-        {
-            if (!KontrolliOigusi()) return;
-
-            if (dataGridViewTooted.SelectedRows.Count == 0)
-            {
-                MessageBox.Show("Vali tabelist toode, mida uuendada.",
-                                "Toode valimata", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
-
-            if (string.IsNullOrWhiteSpace(txtNimetus.Text) ||
-                !int.TryParse(txtKogus.Text, out int kogus) || kogus < 0)
-            {
-                MessageBox.Show("Sisesta toote nimetus ja kogus (täisarv, mitte negatiivne).",
-                                "Vigased andmed", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
-
-            if (!decimal.TryParse(txtHind.Text.Trim().Replace(',', '.'),
-                    System.Globalization.NumberStyles.Number,
-                    System.Globalization.CultureInfo.InvariantCulture,
-                    out decimal hind) || hind < 0)
-            {
-                MessageBox.Show("Hind peab olema number (nt 2,50).",
-                                "Vigane hind", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
-
-            if (comboKategooria.SelectedValue == null)
-            {
-                MessageBox.Show("Palun vali kategooria!",
-                                "Kategooria puudub", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
-
-            int id = (int)dataGridViewTooted.SelectedRows[0].Cells["Id"].Value;
-            var toode = _db.Toodetabel.Find(id);
-            if (toode == null) return;
-
-            toode.Toodenimetus = txtNimetus.Text.Trim();
-            toode.Kogus = kogus;
-            toode.Hind = hind;
-            toode.KategooriaId = (int)comboKategooria.SelectedValue;
-
-            if (!string.IsNullOrEmpty(valitudPilt))
-            {
-                toode.Pilt = Path.GetFileName(valitudPilt);
-                Directory.CreateDirectory(PildiAbi.Kaust);
-                string siht = Path.Combine(PildiAbi.Kaust, toode.Pilt);
-                if (!string.Equals(Path.GetFullPath(valitudPilt), Path.GetFullPath(siht),
-                        StringComparison.OrdinalIgnoreCase))
-                {
-                    File.Copy(valitudPilt, siht, true);
-                }
-            }
-
-            _db.SaveChanges();
             LaeTooted();
-            valitudPilt = "";
-        }
+        });
+    }
 
-        private void btnKustuta_Click(object sender, EventArgs e)
+    private void Kustuta()
+    {
+        VaateAbi.Proovi(() =>
         {
-            if (!KontrolliOigusi()) return;
-            int id = (int)dataGridViewTooted.SelectedRows[0].Cells["Id"].Value;
-
-            var toode = _db.Toodetabel.Find(id);
-
-            _db.Toodetabel.Remove(toode);
-            _db.SaveChanges();
+            if (!valitudId.HasValue || tabel.SelectedRows.Count == 0)
+                throw new InvalidOperationException("Vali tabelist toode.");
+            if (MessageBox.Show(this, "Kas kustutada valitud toode?", "Kustutamine", MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question) != DialogResult.Yes) return;
+            using var db = new ToodedContext();
+            TooteTeenus.Kustuta(db, valitudId);
             LaeTooted();
-        }
+        });
+    }
+
+    private void LisaKategooria()
+    {
+        string? uusNimi = VaateAbi.Kusi("Lisa kategooria", "Kategooria nimetus");
+        if (uusNimi == null) return;
+        VaateAbi.Proovi(() =>
+        {
+            using var db = new ToodedContext();
+            TooteTeenus.LisaKategooria(db, uusNimi, null);
+            int id = db.Kategooriad.Single(k => k.Kategooria_nimetus == uusNimi.Trim()).Id;
+            LaeKategooriad(id);
+        });
+    }
+
+    private void Ekspordi()
+    {
+        using var dialoog = new SaveFileDialog { Filter = "CSV|*.csv", FileName = "Tooted.csv" };
+        if (dialoog.ShowDialog(this) != DialogResult.OK) return;
+        VaateAbi.Proovi(() =>
+        {
+            using var db = new ToodedContext();
+            File.WriteAllText(dialoog.FileName, TooteTeenus.Csv(db.Tooted.Include(t => t.Kategooria).AsNoTracking().ToList()), new UTF8Encoding(true));
+        });
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) PildiAbi.Vabasta(this);
+        base.Dispose(disposing);
     }
 }

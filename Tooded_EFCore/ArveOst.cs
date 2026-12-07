@@ -1,74 +1,54 @@
-﻿using System.Data;
+using System.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace Tooded_EFCore;
 
 public static class ArveOst
 {
-    public static Tellimus Salvesta(
-        ToodedContext db,
-        Kasutaja buyer,
-        Dictionary<int, int> cart,
-        List<Toode> displayedProducts)
+    public static Tellimus Salvesta(ToodedContext db, IReadOnlyList<OstukorviRida> korv)
     {
-        if (cart.Count == 0)
-            throw new InvalidOperationException(
-                "Ostukorv on tühi.");
+        if (AktiivneKasutaja.Id <= 0) throw new UnauthorizedAccessException("Logi kõigepealt sisse.");
+        if (korv.Count == 0) throw new InvalidOperationException("Ostukorv on tühi.");
+        if (korv.Select(r => r.ToodeId).Distinct().Count() != korv.Count)
+            throw new InvalidOperationException("Ostukorvis on korduvad read.");
 
-        using var transaction = db.Database.BeginTransaction(
-            IsolationLevel.Serializable);
-
-        var order = new Tellimus
+        // SQLite lukustab kirjutamise enne laoseisu lugemist. Kõik read salvestuvad koos.
+        using var tehing = db.Database.BeginTransaction(IsolationLevel.Serializable);
+        var ostja = db.Kasutajad.AsNoTracking().SingleOrDefault(k => k.Id == AktiivneKasutaja.Id)
+            ?? throw new InvalidOperationException("Kasutajat ei leitud.");
+        var tellimus = new Tellimus
         {
-            KasutajaId = buyer.Id,
-            Aeg = DateTime.Now
+            KasutajaId = ostja.Id, OstjaNimi = ostja.Nimi, OstjaEmail = ostja.Email, Aeg = DateTime.Now
         };
-
-        foreach (var item in cart)
+        var muudatused = new List<(Toode Toode, int Kogus)>();
+        foreach (var rida in korv)
         {
-            var product = db.Toodetabel.Find(item.Key);
-
-            var displayed = displayedProducts.FirstOrDefault(
-                t => t.Id == item.Key);
-
-            if (product == null ||
-                displayed == null ||
-                item.Value <= 0 ||
-                product.Kogus < item.Value)
+            var toode = db.Tooted.SingleOrDefault(t => t.Id == rida.ToodeId)
+                ?? throw new InvalidOperationException($"{rida.Nimi}: toode on kustutatud. Eemalda see korvist.");
+            if (rida.Kogus <= 0 || rida.Kogus > toode.Kogus)
+                throw new InvalidOperationException($"{toode.Toodenimetus}: laos on {toode.Kogus} tk. Muuda ostukorvi.");
+            if (rida.Hind != toode.Hind)
+                throw new InvalidOperationException($"{toode.Toodenimetus}: hind on muutunud. Eemalda toode ja lisa uuesti.");
+            if (toode.Hind < 0) throw new InvalidOperationException("Toote hind ei sobi.");
+            muudatused.Add((toode, rida.Kogus));
+            tellimus.Read.Add(new TellimuseRida
             {
-                throw new InvalidOperationException(
-                    "Laoseis on muutunud. Sulge arve ja " +
-                    "kontrolli ostukorvi uuesti.");
-            }
-
-            if (product.Hind != displayed.Hind)
-            {
-                throw new InvalidOperationException(
-                    "Toote hind on muutunud. Sulge arve ja " +
-                    "kontrolli ostukorvi uuesti.");
-            }
-
-            product.Kogus -= item.Value;
-
-            order.Read.Add(new TellimuseRida
-            {
-                ToodeId = product.Id,
-                ToodeNimi = product.Toodenimetus,
-                Kogus = item.Value,
-                Hind = product.Hind
+                ToodeId = toode.Id, ToodeNimi = toode.Toodenimetus, Kogus = rida.Kogus, Hind = toode.Hind
             });
-
-            order.Summa += product.Hind * item.Value;
         }
-
-        if (order.Summa > 99999999.99m)
-            throw new InvalidOperationException(
-                "Tellimuse summa on liiga suur.");
-
-        db.Tellimustabel.Add(order);
+        tellimus.Summa = tellimus.Read.Sum(r => r.Summa);
+        if (tellimus.Summa > 99999999.99m) throw new InvalidOperationException("Tellimuse summa on liiga suur.");
+        foreach (var muudatus in muudatused) muudatus.Toode.Kogus -= muudatus.Kogus;
+        db.Tellimused.Add(tellimus);
         db.SaveChanges();
-        transaction.Commit();
-
-        return order;
+        tehing.Commit();
+        return tellimus;
     }
+
+    public static List<Tellimus> Ajalugu(ToodedContext db) => db.Tellimused.AsNoTracking()
+        .Where(t => t.KasutajaId == AktiivneKasutaja.Id).OrderByDescending(t => t.Id).ToList();
+
+    public static Tellimus Lae(ToodedContext db, int id) => db.Tellimused.AsNoTracking()
+        .Include(t => t.Read).SingleOrDefault(t => t.Id == id && t.KasutajaId == AktiivneKasutaja.Id)
+        ?? throw new InvalidOperationException("Arvet ei leitud.");
 }

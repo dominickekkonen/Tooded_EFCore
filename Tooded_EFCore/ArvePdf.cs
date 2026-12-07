@@ -1,199 +1,99 @@
-﻿using PdfSharpCore.Drawing;
+using System.Globalization;
+using PdfSharpCore.Drawing;
 using PdfSharpCore.Fonts;
 using PdfSharpCore.Pdf;
-using System.Drawing;
 
 namespace Tooded_EFCore;
 
+public sealed class ArveFondid : IFontResolver
+{
+    public string DefaultFontName => "DejaVu Sans";
+    public FontResolverInfo ResolveTypeface(string perekonnaNimi, bool rasvane, bool kaldkiri) =>
+        new(rasvane ? "DejaVuSans-Bold" : "DejaVuSans");
+
+    public byte[] GetFont(string fondiNimi)
+    {
+        string nimi = fondiNimi == "DejaVuSans-Bold" ? "DejaVuSans-Bold" : "DejaVuSans";
+        using var voog = typeof(ArveFondid).Assembly.GetManifestResourceStream($"Tooded_EFCore.Fonts.{nimi}.ttf")
+            ?? throw new InvalidOperationException("Arve font puudub.");
+        using var koopia = new MemoryStream();
+        voog.CopyTo(koopia);
+        return koopia.ToArray();
+    }
+}
+
 public static class ArvePdf
 {
-    private sealed class ArveFont(string folder) : IFontResolver
+    private static readonly CultureInfo kultuur = CultureInfo.GetCultureInfo("et-EE");
+
+    public static string Loo(Tellimus tellimus, string? sihtkaust = null)
     {
-        public string DefaultFontName => "ArveArial";
-
-        public FontResolverInfo ResolveTypeface(
-            string name, bool bold, bool italic)
-        {
-            return new FontResolverInfo(
-                bold ? "ArveBold" : "ArveRegular");
-        }
-
-        public byte[] GetFont(string name)
-        {
-            string file = name == "ArveBold"
-                ? "arialbd.ttf"
-                : "arial.ttf";
-
-            return File.ReadAllBytes(Path.Combine(folder, file));
-        }
-    }
-
-    private static readonly object fontLock = new();
-    private static bool fontsReady;
-
-    public static string ArveteKaust => Path.Combine(
-        Environment.GetFolderPath(
-            Environment.SpecialFolder.LocalApplicationData),
-        "ToodedApp",
-        "Arved");
-
-    public static string Loo(
-        Kasutaja buyer,
-        Tellimus order,
-        string? fontFolder = null)
-    {
-        if (order.Read.Count == 0)
-            throw new ArgumentException("Arvel puuduvad read.");
-
-        if (order.Read.Sum(r => r.Hind * r.Kogus) != order.Summa)
-            throw new ArgumentException(
-                "Arve kogusumma ei ühti ridadega.");
-
-        lock (fontLock)
-        {
-            if (!fontsReady)
-            {
-                string folder = fontFolder ??
-                    Environment.GetFolderPath(
-                        Environment.SpecialFolder.Fonts);
-
-                GlobalFontSettings.FontResolver =
-                    new ArveFont(folder);
-
-                fontsReady = true;
-            }
-        }
-
-        Directory.CreateDirectory(ArveteKaust);
-
-        string path = Path.Combine(
-            ArveteKaust,
-            $"Arve_{order.Id}_{DateTime.Now:yyyyMMdd_HHmmss_fff}_{Guid.NewGuid():N}.pdf");
-
-        using var document = new PdfDocument();
-        document.Info.Title = $"Arve {order.Id}";
-
-        var normal = new XFont(
-            "ArveArial", 10, XFontStyle.Regular,
-            new XPdfFontOptions(PdfFontEncoding.Unicode));
-
-        var bold = new XFont(
-            "ArveArial", 12, XFontStyle.Bold,
-            new XPdfFontOptions(PdfFontEncoding.Unicode));
-
-        XGraphics? graphics = null;
+        // Määratakse üks kord enne esimese XFont-i loomist.
+        if (GlobalFontSettings.FontResolver is not ArveFondid)
+            GlobalFontSettings.FontResolver = new ArveFondid();
+        string kaust = sihtkaust ?? Kaustad.Arved;
+        Directory.CreateDirectory(kaust);
+        string fail = Path.Combine(kaust, $"Arve_{tellimus.Id:D6}.pdf");
+        string ajutine = Path.Combine(kaust, Guid.NewGuid().ToString("N") + ".tmp");
+        using var dokument = new PdfDocument();
+        dokument.Info.Title = $"Arve {tellimus.Id}";
+        dokument.Info.Author = "Toodete pood";
+        var font = new XFont("DejaVu Sans", 10, XFontStyle.Regular, new XPdfFontOptions(PdfFontEncoding.Unicode));
+        var paks = new XFont("DejaVu Sans", 12, XFontStyle.Bold, new XPdfFontOptions(PdfFontEncoding.Unicode));
+        XGraphics? joonis = null;
         double y = 0;
-
-        void NewPage()
+        void UusLeht()
         {
-            graphics?.Dispose();
-
-            var page = document.AddPage();
-            page.Size = PdfSharpCore.PageSize.A4;
-            graphics = XGraphics.FromPdfPage(page);
-
-            graphics.DrawString(
-                $"ARVE nr {order.Id}", bold, XBrushes.Black, 40, 42);
-
-            graphics.DrawString(
-                $"Kuupäev: {order.Aeg:dd.MM.yyyy HH:mm}",
-                normal, XBrushes.Black, 40, 64);
-
-            graphics.DrawString(
-                $"Ostja: {buyer.TaisNimi}",
-                normal, XBrushes.Black, 40, 84);
-
-            graphics.DrawString(
-                $"E-post: {buyer.Epost}",
-                normal, XBrushes.Black, 40, 104);
-
-            graphics.DrawString(
-                "Toode", bold, XBrushes.Black, 40, 140);
-            graphics.DrawString(
-                "Kogus", bold, XBrushes.Black, 335, 140);
-            graphics.DrawString(
-                "Hind €", bold, XBrushes.Black, 405, 140);
-            graphics.DrawString(
-                "Summa €", bold, XBrushes.Black, 485, 140);
-
-            y = 160;
+            joonis?.Dispose();
+            var leht = dokument.AddPage();
+            leht.Size = PdfSharpCore.PageSize.A4;
+            joonis = XGraphics.FromPdfPage(leht);
+            joonis.DrawString($"Arve nr {tellimus.Id} – Toodete pood", paks, XBrushes.Black, 40, 45);
+            joonis.DrawString($"Kuupäev: {tellimus.Aeg:dd.MM.yyyy HH:mm}    Leht {dokument.PageCount}", font, XBrushes.Black, 40, 67);
+            y = 92;
         }
-
+        void Rida(string tekst, XFont? kirjastiil = null)
+        {
+            if (y > 790) UusLeht();
+            joonis!.DrawString(tekst, kirjastiil ?? font, XBrushes.Black, 40, y);
+            y += 17;
+        }
+        IEnumerable<string> Murra(string tekst)
+        {
+            string rida = "";
+            foreach (char taht in tekst.Replace('\r', ' ').Replace('\n', ' '))
+            {
+                if (joonis!.MeasureString(rida + taht, font).Width > 500)
+                {
+                    yield return rida;
+                    rida = "";
+                }
+                rida += taht;
+            }
+            if (rida.Length > 0) yield return rida;
+        }
         try
         {
-            NewPage();
-
-            foreach (var row in order.Read)
+            UusLeht();
+            foreach (string rida in Murra("Ostja: " + tellimus.OstjaNimi + " (" + tellimus.OstjaEmail + ")")) Rida(rida);
+            Rida("");
+            foreach (var rida in tellimus.Read.OrderBy(r => r.Id))
             {
-                // Wrap long product names.
-                var lines = new List<string>();
-                string remaining = row.ToodeNimi;
-
-                while (remaining.Length > 0)
-                {
-                    int count = 1;
-
-                    while (count < remaining.Length &&
-                           graphics!.MeasureString(
-                               remaining[..(count + 1)], normal).Width <= 275)
-                    {
-                        count++;
-                    }
-
-                    if (count < remaining.Length)
-                    {
-                        int space = remaining.LastIndexOf(
-                            ' ', count - 1, count);
-
-                        if (space > 0)
-                            count = space;
-                    }
-
-                    lines.Add(remaining[..count].Trim());
-                    remaining = remaining[count..].TrimStart();
-                }
-
-                double height = Math.Max(
-                    30, lines.Count * 14 + 10);
-
-                if (y + height > 760)
-                    NewPage();
-
-                for (int i = 0; i < lines.Count; i++)
-                {
-                    graphics!.DrawString(
-                        lines[i], normal, XBrushes.Black,
-                        40, y + i * 14);
-                }
-
-                graphics!.DrawString(
-                    row.Kogus.ToString(),
-                    normal, XBrushes.Black, 340, y);
-
-                graphics.DrawString(
-                    row.Hind.ToString("F2"),
-                    normal, XBrushes.Black, 405, y);
-
-                graphics.DrawString(
-                    (row.Kogus * row.Hind).ToString("F2"),
-                    normal, XBrushes.Black, 485, y);
-
-                y += height;
+                foreach (string osa in Murra(rida.ToodeNimi)) Rida(osa);
+                Rida($"    {rida.Kogus} × {rida.Hind.ToString("F2", kultuur)} € = {rida.Summa.ToString("F2", kultuur)} €");
             }
-
-            if (y > 750)
-                NewPage();
-
-            graphics!.DrawString(
-                $"Kokku: {order.Summa:F2} €",
-                bold, XBrushes.Black, 340, y + 12);
+            Rida("");
+            Rida($"Kokku: {tellimus.Summa.ToString("F2", kultuur)} €", paks);
+            joonis?.Dispose();
+            joonis = null;
+            dokument.Save(ajutine);
+            File.Move(ajutine, fail, true);
+            return fail;
         }
         finally
         {
-            graphics?.Dispose();
+            joonis?.Dispose();
+            if (File.Exists(ajutine)) File.Delete(ajutine);
         }
-
-        document.Save(path);
-        return path;
     }
 }

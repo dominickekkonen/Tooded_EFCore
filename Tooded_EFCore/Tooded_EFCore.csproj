@@ -8,15 +8,21 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Tooded_EFCore</RootNamespace>
     <AssemblyName>Tooded_EFCore</AssemblyName>
-    <Version>1.0.1</Version>
+    <Version>1.0.2</Version>
     <ApplicationIcon>Tooded.ico</ApplicationIcon>
-    <!-- Vormid ehitatakse koodis. Varasemaid Designer-faile ei muudeta ega käivitata. -->
-    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="Program.cs;VaateAbi.cs;LoginForm.cs;FormMain.cs;Form2.cs;Form3.cs;ArveForm.cs;PostiSeadeteForm.cs" />
-    <ProjectReference Include="../Tooded_EFCore.Tuum/Tooded_EFCore.Tuum.csproj" />
+    <!-- Vormide elemendid luuakse koodis; vanu disainerifaile ei kasutata. -->
+    <Compile Remove="Form1.cs;Form1.Designer.cs;Form2.Designer.cs;Form3.Designer.cs" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="8.0.6" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="8.0.6" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="8.0.6" PrivateAssets="all" />
+    <PackageReference Include="BCrypt.Net-Next" Version="4.0.3" />
+    <PackageReference Include="PdfSharpCore" Version="1.3.67" />
+    <PackageReference Include="MailKit" Version="5.0.0" />
+    <EmbeddedResource Include="Fonts/*.ttf" />
+    <None Update="Fonts/LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Images/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Tooded.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

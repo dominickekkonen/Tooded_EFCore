@@ -29,14 +29,16 @@ Uus registreeritud konto saab rolli `kasutaja`.
 
 ## Uue välja lisamine
 
-1. Lisa omadus faili `Tooded_EFCore.Tuum/Mudelid.cs`, näiteks valikuline `Tootja`.
+Kõik järgnevad muudatused tehakse samas põhiprojektis. Migratsioonide käsud käivita Windowsi arendusarvutis.
+
+1. Lisa omadus faili `Tooded_EFCore/Mudelid.cs`, näiteks valikuline `Tootja`.
 2. Lisa vajalik pikkusepiirang faili `ToodedContext.cs` ning sisestus ja kuvamine vormidesse. Täienda ka `TooteTeenus.Salvesta` meetodit.
 3. Ava terminal projekti juurkaustas ja käivita:
 
    ```text
    dotnet tool restore
-   dotnet ef migrations add LisaTootja --project Tooded_EFCore.Tuum
-   dotnet ef migrations list --project Tooded_EFCore.Tuum
+   dotnet ef migrations add LisaTootja --project Tooded_EFCore
+   dotnet ef migrations list --project Tooded_EFCore
    ```
 
 4. Loe genereeritud `Up`, `Down` ja mudeli hetktõmmise muudatused läbi. Käivita rakendus ning kontrolli, et vana toode on alles ja uus väärtus säilib pärast taaskäivitamist.

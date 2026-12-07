@@ -1,6 +1,3 @@
 <Solution>
   <Project Path="Tooded_EFCore/Tooded_EFCore.csproj" />
-  <Project Path="Tooded_EFCore.Tuum/Tooded_EFCore.Tuum.csproj" />
-  <Project Path="Tooded_EFCore.Tests/Tooded_EFCore.Tests.csproj" />
-  <Project Path="Tooded_EFCore.WindowsTests/Tooded_EFCore.WindowsTests.csproj" />
 </Solution>
